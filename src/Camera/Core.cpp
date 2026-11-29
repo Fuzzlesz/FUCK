@@ -109,11 +109,11 @@ namespace
 
 namespace Camera
 {
-	bool Core::IsModified() const
+	bool Core::IsModified(bool a_userChangesOnly) const
 	{
 		return std::abs(_camOffset.x) > 0.01f || std::abs(_camOffset.y) > 0.01f || std::abs(_camOffset.z) > 0.01f ||
 		       std::abs(_camRotZ) > 0.001f    || std::abs(_camRotX) > 0.001f || std::abs(_camRoll) > 0.001f       ||
-		       std::abs(_fovOffset - _startFovOffset) > 0.01f || _isFramed != _startedFramed;  // framed or not as it began isn't a change
+		       std::abs(_fovOffset - _startFovOffset) > 0.01f || (a_userChangesOnly && _keepView ? _framedBeforeKeep : _isFramed) != _startedFramed;  // framed or not as it began isn't a change
 	}
 
 	bool Core::GetCurrentFov(float& a_horizontal, float& a_vertical)
@@ -1425,6 +1425,8 @@ namespace Camera
 	{
 		if (a_keep == _keepView)
 			return;
+		if (a_keep)
+			_framedBeforeKeep = _isFramed;
 		_keepView        = a_keep;
 		_keepViewPending = a_keep;
 		_framingAdjust   = {};

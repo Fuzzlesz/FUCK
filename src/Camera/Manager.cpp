@@ -858,7 +858,7 @@ namespace Camera
 	{
 		if (!IsActive(a_client))
 			return false;
-		if (_current->core.IsModified())
+		if (_current->core.IsModified(true))
 			return true;
 
 		// A turned subject counts too, as Reset turns it back
@@ -1685,6 +1685,12 @@ namespace Camera
 			return false;
 		}
 
+		// A kept head view follows changes in height without panning with the eye or head pose.
+		if (session.core.KeepsView() && (session.framedPart == "NPCEyeBone" || session.framedPart == "NPC Head [Head]")) {
+			const auto anchor = subject->GetPosition();
+			centre.x = anchor.x;
+			centre.y = anchor.y;
+		}
 		a_part = { centre, { centre.x, centre.y, centre.z + half }, { centre.x, centre.y, centre.z - half } };
 		return true;
 	}

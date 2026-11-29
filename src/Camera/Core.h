@@ -167,7 +167,7 @@ namespace Camera
 		bool IsDragging() const { return _isDragging; }
 
 		bool HasAnyCamera() const { return IsModified() || _framingBlend > 0.001f; }
-		bool IsModified() const;
+		bool IsModified(bool a_userChangesOnly = false) const;
 		bool IsFovChanged() const { return std::abs(_targetFovOffset - _startFovOffset) > 0.01f; }  // the player has changed the FOV from where the session began
 
 		static bool GetCurrentFov(float& a_horizontal, float& a_vertical);
@@ -289,6 +289,7 @@ namespace Camera
 		float                  _framingDistance   = 0.0f;
 		bool                   _isFramed          = false;
 		bool                   _framingHeld       = false;  // HoldFraming()
+		bool                   _framedBeforeKeep  = false;
 		bool                   _keepView          = false;  // KeepView(): framing starts from the view as it is, and the base's turn is held
 		bool                   _keepViewPending   = false;  // KeepView(): the next framing measures how far it is from the view
 		RE::NiPoint3           _framingAdjust;              // KeepView(): added to every framing, so the first lands where the camera is
