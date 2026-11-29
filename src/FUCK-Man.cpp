@@ -439,12 +439,12 @@ void FUCKMan::UpdateGameState()
 		RE::PlayerCamera::GetSingleton()->GetRuntimeData2().idleTimer = 0.0f;
 	}
 
-	// Pause background hover while an overlay has input. RaceMenu's movie still needs to advance during camera-only input capture,
-	// as it updates the sculpt wireframe and handles the mouse release. The input hook still filters the drag itself
+	// RaceMenu's movie handles sculpt mouse releases and schedules the slider reload after loading a preset.
+	// Input stays filtered while the movie advances.
 	const bool blockInput = IsInputBlocked();
 	if (auto ui = RE::UI::GetSingleton()) {
 		if (blockInput) {
-			const bool keepRaceMenuRunning = ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME) &&
+			const bool cameraOnly = ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME) &&
 				MANAGER(Camera)->IsBlockingInput() && !IsInputBlocked(false);
 			for (auto& [name, entry] : ui->menuMap) {
 				if (entry.menu && entry.menu->OnStack() && entry.menu->uiMovie) {
@@ -455,10 +455,17 @@ void FUCKMan::UpdateGameState()
 						name == RE::FaderMenu ::MENU_NAME) {
 						continue;
 					}
-					if (keepRaceMenuRunning && name == RE::RaceSexMenu::MENU_NAME) {
-						if (_pausedMenus.erase(name.c_str()) != 0)
-							entry.menu->uiMovie->SetPause(false);
-						continue;
+					if (name == RE::RaceSexMenu::MENU_NAME) {
+						RE::GFxValue timer;
+						const auto pendingReload = [&](const char* path) {
+							return entry.menu->uiMovie->GetVariable(&timer, path) && timer.IsNumber();
+						};
+						if (cameraOnly || pendingReload("_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance._reloadInterval") ||
+							pendingReload("root1.Menu_mc._reloadInterval")) {
+							if (_pausedMenus.erase(name.c_str()) != 0)
+								entry.menu->uiMovie->SetPause(false);
+							continue;
+						}
 					}
 					if (_pausedMenus.find(name.c_str()) == _pausedMenus.end()) {
 						entry.menu->uiMovie->SetPause(true);
