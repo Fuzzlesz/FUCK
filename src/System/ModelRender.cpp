@@ -55,6 +55,7 @@ namespace ModelRender
 			bool                             twoSided         = true;   // drawn from behind too, else only its side facing the camera
 			bool                             vertexAlpha      = false;  // its vertex colours' alpha fades it too
 			bool                             effect           = false;  // drawn unlit, as an effect shader's glowing shell
+			bool                             windingFront     = false;  // its winding agrees with its normals, so a one-sided one is culled by it
 			std::array<float, 4>             effectColour{ 1.0f, 1.0f, 1.0f, 1.0f };
 			float                            effectScale      = 1.0f;
 			ComPtr<ID3D11ShaderResourceView> palette;                   // what the diffuse's green picks its colour from
@@ -278,10 +279,114 @@ namespace ModelRender
 			return positions;
 		}
 
-		bool Upload(ID3D11Device* a_device, const std::vector<Vertex>& a_vertices, const std::vector<std::uint32_t>& a_indices, Mesh& a_out)
+		// Smooth normals made from the vertices as posed, for vertices that came with none. A head with a model space normal map can
+		// store none at all, and its fallback normal was then normalize(0), a NaN the shader drew black. Turned by the shape's winding,
+		// the side the game draws. Copies of a vertex at one place are shared, as skin partitions and UV seams split them, unless their
+		// stored normals disagree, as a card's two faces at one place do. A shape's stored normals are left as they are, as hair's are
+		// shaped by hand
+		void FillMissingNormals(std::vector<Vertex>& a_vertices, const std::vector<std::uint32_t>& a_indices)
+		{
+			const auto missing = [](const Vertex& a_v) { return a_v.nx == 0.0f && a_v.ny == 0.0f && a_v.nz == 0.0f; };
+			if (std::ranges::none_of(a_vertices, missing))
+				return;
+
+			// One slot a place, by its position to a thousandth of a unit, split where stored normals face apart
+			struct Slot
+			{
+				float         nx, ny, nz;
+				std::uint32_t next;  // the next slot at the same place, or ~0u
+			};
+			std::vector<Slot>                                slots;
+			std::unordered_map<std::uint64_t, std::uint32_t> firstAt;
+			std::vector<std::uint32_t>                       slotOf(a_vertices.size());
+			slots.reserve(a_vertices.size());
+			firstAt.reserve(a_vertices.size());
+			const auto key = [](const Vertex& a_v) {
+				const auto q = [](float f) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(f * 1000.0f)) & 0x1FFFFF); };
+				return q(a_v.px) | (q(a_v.py) << 21) | (q(a_v.pz) << 42);
+			};
+			for (std::size_t i = 0; i < a_vertices.size(); ++i) {
+				const auto& v     = a_vertices[i];
+				const auto  fresh = static_cast<std::uint32_t>(slots.size());
+				auto [it, added]  = firstAt.try_emplace(key(v), fresh);
+				std::uint32_t at  = it->second;
+				if (!added) {
+					// Joined to the first slot here whose stored normal agrees, a vertex without one joining the first
+					std::uint32_t prev = ~0u;
+					for (; at != ~0u; prev = at, at = slots[at].next) {
+						const auto& s = slots[at];
+						if (missing(v) || (s.nx == 0.0f && s.ny == 0.0f && s.nz == 0.0f) || v.nx * s.nx + v.ny * s.ny + v.nz * s.nz > 0.5f)
+							break;
+					}
+					if (at == ~0u) {
+						slots[prev].next = fresh;
+						at               = fresh;
+					}
+				}
+				if (at == fresh)
+					slots.push_back({ v.nx, v.ny, v.nz, ~0u });
+				slotOf[i] = at;
+			}
+
+			// Each triangle's normal by its winding, its length twice its area, so bigger triangles count for more
+			std::vector<DirectX::XMFLOAT3> sums(slots.size(), DirectX::XMFLOAT3{ 0.0f, 0.0f, 0.0f });
+			for (std::size_t t = 0; t + 2 < a_indices.size(); t += 3) {
+				const auto ia = a_indices[t], ib = a_indices[t + 1], ic = a_indices[t + 2];
+				if (ia >= a_vertices.size() || ib >= a_vertices.size() || ic >= a_vertices.size())
+					continue;
+				const auto& a  = a_vertices[ia];
+				const auto& b  = a_vertices[ib];
+				const auto& c  = a_vertices[ic];
+				const float ex = b.px - a.px, ey = b.py - a.py, ez = b.pz - a.pz;
+				const float fx = c.px - a.px, fy = c.py - a.py, fz = c.pz - a.pz;
+				const float nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+				for (const auto i : { ia, ib, ic }) {
+					auto& sum = sums[slotOf[i]];
+					sum.x += nx, sum.y += ny, sum.z += nz;
+				}
+			}
+			for (std::size_t i = 0; i < a_vertices.size(); ++i) {
+				auto& v = a_vertices[i];
+				if (!missing(v))
+					continue;
+				const auto& sum = sums[slotOf[i]];
+				const float len = std::sqrt(sum.x * sum.x + sum.y * sum.y + sum.z * sum.z);
+				// Left at zero where its triangles cancel out or have no area, which the shader then takes from the surface
+				if (len > 1e-12f)
+					v.nx = sum.x / len, v.ny = sum.y / len, v.nz = sum.z / len;
+			}
+		}
+
+		// Whether a shape's stored normals face the way its triangles are wound, nearly everywhere, so its winding can be trusted to
+		// say which side is its front, as the game takes it. Not for a shape that stores none, or whose export disagrees with itself
+		bool WindingMatchesNormals(const std::vector<Vertex>& a_vertices, const std::vector<std::uint32_t>& a_indices)
+		{
+			std::size_t judged = 0, agree = 0;
+			for (std::size_t t = 0; t + 2 < a_indices.size(); t += 3) {
+				const auto ia = a_indices[t], ib = a_indices[t + 1], ic = a_indices[t + 2];
+				if (ia >= a_vertices.size() || ib >= a_vertices.size() || ic >= a_vertices.size())
+					continue;
+				const auto& a  = a_vertices[ia];
+				const auto& b  = a_vertices[ib];
+				const auto& c  = a_vertices[ic];
+				const float ex = b.px - a.px, ey = b.py - a.py, ez = b.pz - a.pz;
+				const float fx = c.px - a.px, fy = c.py - a.py, fz = c.pz - a.pz;
+				const float d  = (ey * fz - ez * fy) * (a.nx + b.nx + c.nx) + (ez * fx - ex * fz) * (a.ny + b.ny + c.ny) +
+				                 (ex * fy - ey * fx) * (a.nz + b.nz + c.nz);
+				if (d == 0.0f)
+					continue;
+				++judged;
+				agree += d > 0.0f;
+			}
+			return judged > 0 && agree * 10 >= judged * 9;
+		}
+
+		bool Upload(ID3D11Device* a_device, std::vector<Vertex>& a_vertices, const std::vector<std::uint32_t>& a_indices, Mesh& a_out)
 		{
 			if (a_vertices.empty() || a_indices.empty())
 				return false;
+			a_out.windingFront = WindingMatchesNormals(a_vertices, a_indices);
+			FillMissingNormals(a_vertices, a_indices);
 
 			D3D11_BUFFER_DESC      desc{ static_cast<UINT>(a_vertices.size() * sizeof(Vertex)), D3D11_USAGE_DEFAULT, D3D11_BIND_VERTEX_BUFFER };
 			D3D11_SUBRESOURCE_DATA data{ a_vertices.data() };
@@ -833,7 +938,8 @@ VS_OUT ModelVS(VS_IN i)
     VS_OUT o;
     o.Position = mul(float4(i.Position, 1.0), ViewProj);
     o.UV       = i.UV * UVTransform.zw + UVTransform.xy;
-    o.Normal   = normalize(i.Normal);
+    // Zero kept as zero rather than normalized to NaN, for the pixel shader to take the surface's own instead
+    o.Normal   = dot(i.Normal, i.Normal) > 1e-12 ? normalize(i.Normal) : float3(0.0, 0.0, 0.0);
     o.World    = i.Position;
     o.Colour   = i.Colour;
     return o;
@@ -863,7 +969,7 @@ float4 EffectPS(VS_OUT i)
     }
     c *= i.Colour;
     if (UseFalloff) {
-        float d  = abs(dot(normalize(i.Normal), normalize(EyePos - i.World)));
+        float d  = dot(i.Normal, i.Normal) > 1e-8 ? abs(dot(normalize(i.Normal), normalize(EyePos - i.World))) : 1.0;
         float k  = abs(FalloffData.y - FalloffData.x) > 0.0001 ? saturate((d - FalloffData.x) / (FalloffData.y - FalloffData.x)) : 0.0;
         c.a     *= lerp(FalloffData.z, FalloffData.w, k);
     }
@@ -939,7 +1045,12 @@ float4 ModelPS(VS_OUT i, bool front : SV_IsFrontFace) : SV_Target
     // way was lit from behind, all its strands dark, so a two-sided ponytail base (evg's male one) drew darker than the one-sided
     // female base it matches
     float  side = !TwoSided || dot(i.Normal, view) >= 0.0 ? 1.0 : -1.0;
-    float3 g    = normalize(i.Normal);
+    // A vertex with no usable normal takes its triangle's, turned to the camera, as a NaN here shaded the pixel black. A shape that
+    // came without normals has them made from its posed vertices, so this is only where those cancel out or a caller gave none
+    float3 facet = cross(ddx(i.World), ddy(i.World));
+    facet        = dot(facet, facet) > 1e-20 ? normalize(facet) : view;
+    facet        = dot(facet, view) < 0.0 ? -facet : facet;
+    float3 g     = dot(i.Normal, i.Normal) > 1e-8 ? normalize(i.Normal) : facet;
     float3 n    = g * side;
     float  shine = 1.0;
     if (UseNormalMap == 1) {
@@ -1018,7 +1129,7 @@ float4 BackdropPS(BG_OUT i) : SV_Target
 			ComPtr<ID3D11PixelShader>       ps, bgPs;
 			ComPtr<ID3D11InputLayout>       layout, plainLayout;
 			ComPtr<ID3D11Buffer>            params;
-			ComPtr<ID3D11RasterizerState>   raster;
+			ComPtr<ID3D11RasterizerState>   raster, rasterCullBack;
 			ComPtr<ID3D11BlendState>        opaque, blend, additive;
 			ComPtr<ID3D11DepthStencilState> depthWrite, depthTest, depthOff;
 			ComPtr<ID3D11SamplerState>      sampler;
@@ -1083,6 +1194,15 @@ float4 BackdropPS(BG_OUT i) : SV_Target
 			D3D11_RASTERIZER_DESC rs{ D3D11_FILL_SOLID, D3D11_CULL_NONE };
 			rs.DepthClipEnable = TRUE;
 			if (FAILED(a_device->CreateRasterizerState(&rs, p.raster.GetAddressOf())))
+				return false;
+			// One-sided shapes culled by their winding, as the game culls them, keeping the side a triangle's (b - a) x (c - a) faces,
+			// the side its exported normals face. With Frame's right-handed view and projection that side reaches the target wound
+			// counter-clockwise, which D3D counts as the back with FrontCounterClockwise off, so it's the front that's culled here: culling
+			// the back left only hair's insides, no eyes, and the nose. An open one-sided shape's far side isn't hidden by its near side
+			// as a solid's is: ErinRace's anime nose is a patch facing into the head just under the skin, and where a strong nose slider
+			// pushed it through, its far side drew as black holes the game never shows
+			rs.CullMode = D3D11_CULL_FRONT;
+			if (FAILED(a_device->CreateRasterizerState(&rs, p.rasterCullBack.GetAddressOf())))
 				return false;
 
 			D3D11_BLEND_DESC bd{};
@@ -1401,6 +1521,7 @@ float4 BackdropPS(BG_OUT i) : SV_Target
 					params.turn[r] = { a_mesh.normalTurn[r * 3], a_mesh.normalTurn[r * 3 + 1], a_mesh.normalTurn[r * 3 + 2], 0.0f };
 				if (!upload(params))
 					return;
+				a_ctx->RSSetState(!a_mesh.twoSided && a_mesh.windingFront ? p.rasterCullBack.Get() : p.raster.Get());
 
 				// A caller's own vertices are the first 32 bytes of FUCK's, without the colour
 				a_ctx->IASetInputLayout(a_mesh.plain ? p.plainLayout.Get() : p.layout.Get());
