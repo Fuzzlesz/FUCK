@@ -368,9 +368,7 @@ namespace Hooks::Journal
 		{ "UpdatePermissions", "fuck_orig_UpdatePermissions" }
 	};
 
-	// The game greys out Save and the like on the buttons the System page hands it, and crashes on one that isn't there, as when another
-	// mod has hidden an entry and the page reads past the end of its list. So an empty object stands in for any that's missing, on either
-	// version of the page and whichever script hands them over
+	// Missing System-page buttons cannot receive the native permission update.
 	static RE::FxDelegateHandler::CallbackFn* s_setSaveDisabled = nullptr;
 
 	static void SetSaveDisabled(const RE::FxDelegateArgs& a_params)
@@ -379,25 +377,16 @@ namespace Hooks::Journal
 		static bool running = false;
 		if (running || !s_setSaveDisabled)
 			return;
-		running = true;
-
-		const auto count    = a_params.GetArgCount();
-		bool       complete = true;
-		for (std::uint32_t i = 0; i < count && complete; ++i)
-			complete = !a_params[i].IsUndefined() && !a_params[i].IsNull();
-
-		if (complete) {
-			s_setSaveDisabled(a_params);
-		} else if (auto movie = a_params.GetMovie()) {
-			std::vector<RE::GFxValue> args(count);
-			for (std::uint32_t i = 0; i < count; ++i) {
-				args[i] = a_params[i];
-				if (args[i].IsUndefined() || args[i].IsNull())
-					movie->CreateObject(&args[i]);
-			}
-			const RE::FxDelegateArgs filled(RE::GFxValue(), a_params.GetHandler(), movie, args.data(), count);
-			s_setSaveDisabled(filled);
+		const auto count = a_params.GetArgCount();
+		if (!count || !a_params.GetMovie() || !a_params.GetHandler())
+			return;
+		for (std::uint32_t i = 0; i < count; ++i) {
+			if (a_params[i].IsUndefined() || a_params[i].IsNull())
+				return;
 		}
+
+		running = true;
+		s_setSaveDisabled(a_params);
 		running = false;
 	}
 
