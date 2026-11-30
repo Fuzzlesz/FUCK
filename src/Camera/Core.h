@@ -63,6 +63,9 @@ namespace Camera
 		// Whether the body points are one part's (SetPartFraming), which moves round the subject as they turn
 		virtual bool FramesPart() = 0;
 
+		// Whether the subject has a weapon or spell out, or is drawing or sheathing one
+		virtual bool HasWeaponOut() = 0;
+
 		// Which way the subject faces, so a framed part follows them as they're turned but not as it sways in an idle
 		virtual std::optional<float> GetFacing() = 0;
 
@@ -163,14 +166,18 @@ namespace Camera
 		void    SetTargetOffsets(const Offsets& a_offsets);
 
 		void AccumulateScroll(float a_delta) { _pendingScroll += a_delta; }
-		void AccumulateDrag(const ImVec2& a_delta) { _pendingDrag.x += a_delta.x; _pendingDrag.y += a_delta.y; }
+		void AccumulateDrag(const ImVec2& a_delta)
+		{
+			_pendingDrag.x += a_delta.x;
+			_pendingDrag.y += a_delta.y;
+		}
 		bool IsDragging() const { return _isDragging; }
 
 		bool HasAnyCamera() const { return IsModified() || _framingBlend > 0.001f; }
 		bool IsModified(bool a_userChangesOnly = false) const;
 		bool IsFovChanged() const { return std::abs(_targetFovOffset - _startFovOffset) > 0.01f; }  // the player has changed the FOV from where the session began
 
-		static bool GetCurrentFov(float& a_horizontal, float& a_vertical);
+		static bool  GetCurrentFov(float& a_horizontal, float& a_vertical);
 		static float GetScreenFov();  // worldFOV with the game's modifier, the FOV on screen
 		static float Tilt(const Config& a_settings);
 		static float Orbit(const Config& a_settings);
@@ -216,39 +223,39 @@ namespace Camera
 
 		FrameInput GatherInput(const FUCK::CameraControlState& a_state) const;
 
-		void UpdateFramingBlend(float a_interval);
-		void UpdatePartEase(float a_interval);
-		void FollowTurnedPart();
+		void         UpdateFramingBlend(float a_interval);
+		void         UpdatePartEase(float a_interval);
+		void         FollowTurnedPart();
 		RE::NiPoint3 FramedPivot(const Maths::BodyPoints& a_body);
-		void ClearInputState();
-		void HandleControls(const FUCK::CameraControlState& a_state, const Config& a_settings, float a_interval);
-		void HandleMouse(const FrameInput& a_in, const Config& a_settings, float a_interval);
-		void HandleKeyboard(const FrameInput& a_in, const Config& a_settings, float a_interval);
-		void HandleGamepad(const FrameInput& a_in, const Config& a_settings, float a_interval);
-		void HandleSubjectRotation(const FrameInput& a_in, const Config& a_settings, float a_interval);
-		bool HandleResetGesture(const FrameInput& a_in, float a_interval);
-		void UpdateCinematic(bool a_enabled, float a_interval);
-		void FollowHandover();
-		void CaptureBaseFov();
-		void ClearMotion();
-		void ClampPitch();
+		void         ClearInputState();
+		void         HandleControls(const FUCK::CameraControlState& a_state, const Config& a_settings, float a_interval);
+		void         HandleMouse(const FrameInput& a_in, const Config& a_settings, float a_interval);
+		void         HandleKeyboard(const FrameInput& a_in, const Config& a_settings, float a_interval);
+		void         HandleGamepad(const FrameInput& a_in, const Config& a_settings, float a_interval);
+		void         HandleSubjectRotation(const FrameInput& a_in, const Config& a_settings, float a_interval);
+		bool         HandleResetGesture(const FrameInput& a_in, float a_interval);
+		void         UpdateCinematic(bool a_enabled, float a_interval);
+		void         FollowHandover();
+		void         CaptureBaseFov();
+		void         ClearMotion();
+		void         ClampPitch();
 
-		float       GetFovScale() const;
-		float       GetDistanceScale();
-		SpeedScales GetSpeedScales();
-		void        UpdateKbmAcceleration(bool a_isTranslating, float a_interval);
-		void        UpdateZoomAcceleration(float a_interval);
-		void        UpdateFraming(const RE::NiPoint3& a_pivot, bool a_ease = false);
-		void        FollowFramedPose(float a_interval);
+		float         GetFovScale() const;
+		float         GetDistanceScale();
+		SpeedScales   GetSpeedScales();
+		void          UpdateKbmAcceleration(bool a_isTranslating, float a_interval);
+		void          UpdateZoomAcceleration(float a_interval);
+		void          UpdateFraming(const RE::NiPoint3& a_pivot, bool a_ease = false);
+		void          FollowFramedPose(float a_interval);
 		RE::NiMatrix3 HeldRotate(const RE::NiMatrix3& a_baseRotate);
-		void        GetFramedBase(const RE::NiPoint3& a_baseTranslate, const std::optional<RE::NiPoint3>& a_hostPivot, RE::NiPoint3& a_pivot, RE::NiPoint3& a_camBase) const;
-		bool        GetTargetView(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, RE::NiPoint3* a_subject = nullptr);
-		void        Zoom(float a_amount, bool a_atCursor);
-		void        ClearFocus();
-		float       HeadClearance();
-		bool        PivotsOnHead(bool a_pair) const;
-		RE::NiPoint3 HeadFollow(const RE::NiPoint3& a_anchor) const;
-		void        KeepOutOfHead(RE::NiPoint3& a_translate, const RE::NiMatrix3& a_rotate);
+		void          GetFramedBase(const RE::NiPoint3& a_baseTranslate, const std::optional<RE::NiPoint3>& a_hostPivot, RE::NiPoint3& a_pivot, RE::NiPoint3& a_camBase) const;
+		bool          GetTargetView(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, RE::NiPoint3* a_subject = nullptr);
+		void          Zoom(float a_amount, bool a_atCursor);
+		void          ClearFocus();
+		float         HeadClearance();
+		bool          PivotsOnHead(bool a_pair) const;
+		RE::NiPoint3  HeadFollow(const RE::NiPoint3& a_anchor) const;
+		void          KeepOutOfHead(RE::NiPoint3& a_translate, const RE::NiMatrix3& a_rotate);
 
 		std::optional<FocusPoint> PickFocus(const RE::NiPoint3& a_translate, const RE::NiMatrix3& a_rotate, bool a_atCursor);
 
@@ -266,9 +273,10 @@ namespace Camera
 		float        _targetCamRoll   = 0.0f;
 		float        _targetFovOffset = 0.0f;
 
-		float _baseFov      = 0.0f;  // the FOV on screen as the session began
-		float _baseModifier = 0.0f;  // the game's FOV modifier then, restored on reset
-		float _baseControlZ = 0.0f;  // and its camera's FOV control
+		float  _baseFov      = 0.0f;     // the FOV on screen as the session began
+		float  _baseModifier = 0.0f;     // the game's FOV modifier then, restored on reset
+		float  _baseControlZ = 0.0f;     // and its camera's FOV control
+		float* _fovControl   = nullptr;  // which control that is, the first or third-person camera's, as a switch between them mid-session leaves the other's to put back
 
 		float _startFovOffset   = 0.0f;  // where the FOV starts (SetStartFov), from the player's
 		float _appliedFovOffset = 0.0f;  // the FOV offset last given to the game, which the view in use is at
@@ -308,36 +316,38 @@ namespace Camera
 		RE::NiPoint3           _framingPivotDelta{ 0.0f, 0.0f, 0.0f };
 
 		// kFollowPose: what the framing eases to when the pose changes (see FollowFramedPose), and the body height it was taken at
-		bool                   _followPose        = false;
-		RE::NiPoint3           _framingCamDeltaTo  { 0.0f, 0.0f, 0.0f };
-		RE::NiPoint3           _framingPivotDeltaTo{ 0.0f, 0.0f, 0.0f };
-		std::optional<float>   _framingFacing;  // the subject's facing as framed, which a framed part follows only when it changes
-		float                  _framingDistanceTo = 0.0f;
+		bool                 _followPose = false;
+		RE::NiPoint3         _framingCamDeltaTo{ 0.0f, 0.0f, 0.0f };
+		RE::NiPoint3         _framingPivotDeltaTo{ 0.0f, 0.0f, 0.0f };
+		std::optional<float> _framingFacing;  // the subject's facing as framed, which a framed part follows only when it changes
+		float                _framingDistanceTo = 0.0f;
 
 		// EasePartChange(): how far through, and where the framing and the moves set out from
-		float                  _partEase = 1.0f;
-		RE::NiPoint3           _easeFromCam{ 0.0f, 0.0f, 0.0f };
-		RE::NiPoint3           _easeFromPivot{ 0.0f, 0.0f, 0.0f };
-		RE::NiPoint3           _easeFromOffset{ 0.0f, 0.0f, 0.0f };
-		float                  _easeFromDistance = 0.0f;
-		float                  _easeFromRotZ     = 0.0f;
-		float                  _easeFromRotX     = 0.0f;
-		float                  _easeFromRoll     = 0.0f;
-		float                  _framingHeight     = 0.0f;
-		float                  _poseHeight        = 0.0f;  // kFollowPose: the body's height last frame
-		float                  _poseStillFor      = 0.0f;  // kFollowPose: seconds it's held still
-		RE::NiPoint3           _partLast{};               // kFollowPose: a framed part's place last frame, from the anchor
-		float                  _partStillFor      = 0.0f;  // kFollowPose: seconds it's been at rest
-		float                  _framingSpread     = 0.0f;  // the space between two framed together, as framed
-		float                  _cameraDistance    = 0.0f;  // camera to pivot as last composed, which speeds scale by
-		bool                   _startedFramed     = false; // the session opened framed, which the reset gesture goes back to
+		float        _partEase = 1.0f;
+		RE::NiPoint3 _easeFromCam{ 0.0f, 0.0f, 0.0f };
+		RE::NiPoint3 _easeFromPivot{ 0.0f, 0.0f, 0.0f };
+		RE::NiPoint3 _easeFromOffset{ 0.0f, 0.0f, 0.0f };
+		float        _easeFromDistance = 0.0f;
+		float        _easeFromRotZ     = 0.0f;
+		float        _easeFromRotX     = 0.0f;
+		float        _easeFromRoll     = 0.0f;
+		float        _framingHeight    = 0.0f;
+		bool         _framingArmed     = false;  // whether the subject had a weapon out when last framed
+		float        _poseHeight       = 0.0f;   // kFollowPose: the body's height last frame
+		float        _poseStillFor     = 0.0f;   // kFollowPose: seconds it's held still
+		RE::NiPoint3 _partLast{};                // kFollowPose: a framed part's place last frame, from the anchor
+		float        _partStillFor   = 0.0f;     // kFollowPose: seconds it's been at rest
+		float        _framingSpread  = 0.0f;     // the space between two framed together, as framed
+		float        _cameraDistance = 0.0f;     // camera to pivot as last composed, which speeds scale by
+		bool         _startedFramed  = false;    // the session opened framed, which the reset gesture goes back to
+
 		// The moves made before framing the body, which turning it off goes back to
 		RE::NiPoint3 _unframedOffset{ 0.0f, 0.0f, 0.0f };
-		float        _unframedRotZ = 0.0f;
-		float        _unframedRotX = 0.0f;
-		float _pendingScroll    = 0.0f;
-		float _smoothScrollZoom = 0.0f;
-		float _smoothScrollFov  = 0.0f;
+		float        _unframedRotZ     = 0.0f;
+		float        _unframedRotX     = 0.0f;
+		float        _pendingScroll    = 0.0f;
+		float        _smoothScrollZoom = 0.0f;
+		float        _smoothScrollFov  = 0.0f;
 
 		ImVec2 _pendingDrag{ 0.0f, 0.0f };
 		bool   _isDragging = false;
@@ -350,12 +360,13 @@ namespace Camera
 		float                     _sinceZoomIn = 0.0f;
 		float                     _focusBlend  = 0.0f;  // 0 = speeds go by the pivot's distance, 1 = by the focus point's
 
-		float _kbmAcceleration  = 1.0f;
-		bool  _lockoutGPSubjRot = false;
-		bool  _wasMouseSubjRot  = false;
+		float        _kbmAcceleration  = 1.0f;
+		bool         _lockoutGPSubjRot = false;
+		bool         _wasMouseSubjRot  = false;
 		RE::NiPoint3 _headFollow{ 0.0f, 0.0f, 0.0f };  // followHead: eased, so a pose that snaps (a weapon swap) doesn't jerk the camera
-		float _turnSpeed        = 0.0f;  // turnCoast: radians a second the drag was turning at
-		float _turnCoast        = 0.0f;  // turnCoast: radians a second still carried after release
+
+		float        _turnSpeed        = 0.0f;         // turnCoast: radians a second the drag was turning at
+		float        _turnCoast        = 0.0f;         // turnCoast: radians a second still carried after release
 
 		// The reset gesture: a double middle click, or RB + R3
 		float _sinceMiddleClick  = 0.0f;  // seconds since middle mouse last went down

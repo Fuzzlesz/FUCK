@@ -269,6 +269,7 @@ namespace Camera
 			session->hasFixedBase    = continued->hasFixedBase;
 			session->subjectYaw      = continued->subjectYaw;
 			session->startSubjectYaw = continued->startSubjectYaw;
+			session->tilt            = continued->tilt;
 			if (session->flags & F::kHoldHeadStill) {
 				session->heldHead        = continued->heldHead;
 				session->heldHeadTracked = continued->heldHeadTracked;
@@ -633,6 +634,8 @@ namespace Camera
 
 		if (!IsOffsetBase(session.base))
 			return;
+
+		session.tilt = a_options.startTilt;
 
 		// The FOV it opens at, if the client gave one, which a remembered FOV still wins over
 		if (a_options.startFov > 0.0f)
@@ -1051,6 +1054,27 @@ namespace Camera
 		return true;
 	}
 
+	bool Manager::SetStartView(FUCK::ICameraClient* a_client, const FUCK::CameraStartView* a_view)
+	{
+		if (!a_view || a_view->size == 0 || !IsActive(a_client) || !IsOffsetBase(_current->base))
+			return false;
+
+		FUCK::CameraStartView view;
+		std::memcpy(&view, a_view, std::min<std::size_t>(a_view->size, sizeof(view)));
+
+		// The framing's measured at the start FOV and from the tilted base, so either changing frames the subject afresh. Landed at once,
+		// with the FOV, as easing the two at their own speeds leaves the camera off the subject while it's dragged
+		auto&       session = *_current;
+		const float fovWas  = session.core.GetStartFov();
+		session.core.SetStartFov(view.fov);
+		if (session.core.GetStartFov() != fovWas || view.tilt != session.tilt) {
+			session.tilt = view.tilt;
+			session.core.Land();
+			session.core.Reframe(true);
+		}
+		return true;
+	}
+
 	void Manager::LandIfInstant()
 	{
 		if (_current->flags & FUCK::CameraSessionFlags::kInstantMoves)
@@ -1188,7 +1212,7 @@ namespace Camera
 
 		// The third-person camera follows the subject's heading, which turning changes, so it's held as the session began, moving only as the subject moves
 		const auto  baseTranslate = session.hasFixedBase ? HeldTranslate() : node->local.translate;
-		const auto& baseRotate    = session.hasFixedBase ? session.fixedRotate : node->local.rotate;
+		const auto  baseRotate    = Tilted(session.hasFixedBase ? session.fixedRotate : node->local.rotate);
 
 		if (session.pendingPose) {
 			const auto& pose = *session.pendingPose;
@@ -1229,7 +1253,7 @@ namespace Camera
 		// has just landed with its own
 		session.core.ApplyFov();
 		session.client->OnCameraFinalPosition(translate);
-		if (!composed && !session.hasFixedBase && translate == composedAt)
+		if (!composed && !session.hasFixedBase && session.tilt == 0.0f && translate == composedAt)
 			return;
 
 		session.nodeOriginalTranslate = node->local.translate;
@@ -1528,7 +1552,7 @@ namespace Camera
 
 		if (_current->hasFixedBase) {
 			a_translate = HeldTranslate();
-			a_rotate    = _current->fixedRotate;
+			a_rotate    = Tilted(_current->fixedRotate);
 			return true;
 		}
 
@@ -1542,9 +1566,17 @@ namespace Camera
 		const bool sameRoot = session.nodeModifiedRoot == node;
 		a_translate = sameRoot && node->local.translate == session.nodeAppliedTranslate ?
 			session.nodeOriginalTranslate : node->local.translate;
-		a_rotate = sameRoot && node->local.rotate == session.nodeAppliedRotate ?
-			session.nodeOriginalRotate : node->local.rotate;
+		a_rotate = Tilted(sameRoot && node->local.rotate == session.nodeAppliedRotate ?
+			session.nodeOriginalRotate : node->local.rotate);
 		return true;
+	}
+
+	// Looking down by the session's tilt, about the camera's own right, as FrontView pitches. The framing then places the camera to fit
+	// the subject from there, so they're seen from above (or below) rather than moved off the frame
+	RE::NiMatrix3 Manager::Tilted(const RE::NiMatrix3& a_rotate) const
+	{
+		const float tilt = _current ? _current->tilt : 0.0f;
+		return tilt != 0.0f ? a_rotate * Maths::MakePitch(-tilt) : a_rotate;
 	}
 
 	std::optional<RE::NiPoint3> Manager::GetAnchor()
@@ -1827,6 +1859,13 @@ namespace Camera
 
 	// The face mesh's authored bound, as skinned geometry's worldBound isn't kept up. Hair is left out, as long hair would hold the camera
 	// well back from the face
+	bool Manager::HasWeaponOut()
+	{
+		auto subject = GetSubject();
+		auto state   = subject ? subject->AsActorState() : nullptr;
+		return state && state->GetWeaponState() != RE::WEAPON_STATE::kSheathed;
+	}
+
 	float Manager::GetHeadRadius()
 	{
 		constexpr float HEAD_RADIUS_FALLBACK = 12.0f;

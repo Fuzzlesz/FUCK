@@ -75,6 +75,7 @@ namespace Camera
 		std::optional<float> subjectYaw;
 		// Where the subject faced as the session began, which Reset turns it back to
 		std::optional<float> startSubjectYaw;
+		float                tilt = 0.0f;  // offset bases: radians the base camera's tilted down, startTilt or SetCameraStartView()
 
 		// A pose to land on at the next update: SetCameraPose() on the offset bases, or kStartFromView, which eases on into the session's start
 		std::optional<FUCK::CameraPose> pendingPose;
@@ -138,6 +139,7 @@ namespace Camera
 		// Offset bases only
 		bool GetOffsets(const FUCK::ICameraClient* a_client, FUCK::CameraOffsets* a_offsets) const;
 		bool SetOffsets(FUCK::ICameraClient* a_client, const FUCK::CameraOffsets* a_offsets);
+		bool SetStartView(FUCK::ICameraClient* a_client, const FUCK::CameraStartView* a_view);
 
 		// kFree only
 		bool GetPose(const FUCK::ICameraClient* a_client, FUCK::CameraPose* a_pose) const;
@@ -193,6 +195,8 @@ namespace Camera
 		std::optional<RE::NiPoint3> GetAnchor() override;
 		bool                        GetBodyPoints(Maths::BodyPoints& a_body) override;
 		bool                        FramesPart() override { return _current && !_current->framedPart.empty(); }
+		bool                        HasWeaponOut() override;
+		RE::NiMatrix3               Tilted(const RE::NiMatrix3& a_rotate) const;
 		std::optional<float>        GetFacing() override { return GetSubjectYaw(); }
 		std::optional<RE::NiPoint3> GetFocusPoint(FocusPoint a_point) override;
 		float                       GetHeadRadius() override;

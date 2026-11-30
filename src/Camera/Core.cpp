@@ -20,8 +20,8 @@ namespace
 	constexpr float FRAMING_POSE_CHANGE       =  0.05f;  // kFollowPose: how much the body's height must change, as a share, before the framing follows, so idle sway can't
 	constexpr float FRAMING_FOLLOW_SPEED      =  4.0f;
 	constexpr float FRAMING_POSE_STILL        =  0.02f;  // kFollowPose: how little the body's height may change between frames, as a share, to count as holding still
-	constexpr float FRAMING_POSE_HOLD         =  0.4f;   // kFollowPose: seconds a changed pose must hold still before it's framed, so an animation (an equip, a draw) plays out first
-	constexpr float FRAMING_POSE_HOLD_SMALLER =  1.5f;   // and before it's framed smaller, as swapping a drawn weapon puts it away for a moment before drawing the next
+	constexpr float FRAMING_POSE_HOLD         =  0.4f;   // kFollowPose, armed: seconds a changed pose must hold still before it's framed, so a draw or sheathe plays out first. Unarmed, a pose (a kneel at a chest) is followed as it changes
+	constexpr float FRAMING_POSE_HOLD_SMALLER =  1.5f;   // and before it's framed smaller when it was framed armed, as swapping a drawn weapon puts it away for a moment before drawing the next
 	constexpr float FRAMING_PART_HOLD         =  0.15f;  // kFollowPose, for a framed part: a held item swapped or drawn is framed this soon after it stops
 	constexpr float FRAMING_PART_SETTLE       = 15.0f;   // how far a framed part must come to rest from where it was framed, so an idle's sway can't drag a close-up
 	constexpr float FRAMING_PART_STILL        =  1.0f;   // how little a framed part may move between frames to count as at rest
@@ -687,7 +687,16 @@ namespace Camera
 	void Core::SetFovModifier(float a_offset)
 	{
 		WorldFovModifier() = _baseModifier + a_offset;
-		if (auto z = FovControlZ())
+		// A switch of camera mid-session (a script going to first person) moves FUCK's FOV to the new camera's control, and gives the
+		// last one back its own, so it doesn't open narrowed once the game switches to it again
+		const auto z = FovControlZ();
+		if (z != _fovControl) {
+			if (_fovControl)
+				*_fovControl = _baseControlZ;
+			_fovControl   = z;
+			_baseControlZ = z ? *z : 0.0f;
+		}
+		if (z)
 			*z = _baseControlZ + a_offset;
 	}
 
@@ -699,6 +708,7 @@ namespace Camera
 
 		if (auto camera = RE::PlayerCamera::GetSingleton()) {
 			const auto z  = FovControlZ();
+			_fovControl   = z;
 			_baseControlZ = z ? *z : 0.0f;
 			_baseModifier = WorldFovModifier();
 			_baseFov      = camera->GetRuntimeData2().worldFOV + _baseModifier;
@@ -725,7 +735,10 @@ namespace Camera
 			const bool  still  = std::abs(height - _poseHeight) <= _poseHeight * FRAMING_POSE_STILL;
 			_poseHeight        = height;
 			_poseStillFor      = still ? _poseStillFor + a_interval : 0.0f;
-			const float hold   = _host.FramesPart() ? FRAMING_PART_HOLD : height < _framingHeight ? FRAMING_POSE_HOLD_SMALLER : FRAMING_POSE_HOLD;
+			// Unarmed, followed as it goes, so an animation (a kneel at a chest) is framed while it plays rather than once it's over
+			const bool  armed  = _framingArmed || _host.HasWeaponOut();
+			const bool  swap   = _framingArmed && height < _framingHeight;
+			const float hold   = _host.FramesPart() ? FRAMING_PART_HOLD : !armed ? 0.0f : swap ? FRAMING_POSE_HOLD_SMALLER : FRAMING_POSE_HOLD;
 			if (_poseStillFor >= hold && std::abs(height - _framingHeight) > _framingHeight * FRAMING_POSE_CHANGE) {
 				UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 			}
@@ -890,6 +903,7 @@ namespace Camera
 		_framingFacing       = _host.GetFacing();
 		_framingDistanceTo   = std::max(framing->depth - pivotDepth, 0.0f);
 		_framingHeight       = body.top.GetDistance(body.bottom);  // along the body, so it holds for one lying down too
+		_framingArmed        = _host.HasWeaponOut();
 		_framingSpread       = body.pair ? body.sideA.GetDistance(body.sideB) : 0.0f;
 
 		// A hand, a foot or a held item seen head-on is a sliver, so the camera orbits once to the side it sits on, looking in along the line
@@ -1256,8 +1270,8 @@ namespace Camera
 	void Core::SetStartFov(float a_fov)
 	{
 		CaptureBaseFov();
-		if (a_fov > 0.0f && _baseFov != 0.0f) {
-			_startFovOffset  = a_fov - _baseFov;
+		if (_baseFov != 0.0f) {
+			_startFovOffset  = a_fov > 0.0f ? a_fov - _baseFov : 0.0f;  // 0 for the game's
 			_targetFovOffset = _startFovOffset;
 		}
 	}
@@ -1370,6 +1384,9 @@ namespace Camera
 			_targetCamRotX   = 0.0f;
 			_targetCamRoll   = 0.0f;
 			SetBodyFraming(true, _framingRect, _framingMargin);
+			// A session that began framed has its framing landed already (Settle, and Land above), so it's swooped in afresh from the
+			// pose, which would otherwise give way at once
+			_framingProgress = _framingBlend = 0.0f;
 		}
 	}
 

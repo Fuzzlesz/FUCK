@@ -1470,6 +1470,11 @@ namespace FUCK::Host
 		return ImGui::FilterBox(label, hint, buf, bufSize, flags);
 	}
 
+	static bool SetCameraStartView_Impl(ICameraClient* client, const CameraStartView* view)
+	{
+		return MANAGER(Camera)->SetStartView(client, view);
+	}
+
 	// ==================================================
 	// CreateInterface
 	// ==================================================
@@ -1852,7 +1857,8 @@ namespace FUCK::Host
 			.RenderModel               = RenderModel_Impl,
 			.DrawMeshes                = DrawMeshes_Impl,
 			.ReadMeshMaterial          = ReadMeshMaterial_Impl,
-			.FilterBox                 = FilterBox_Impl
+			.FilterBox                 = FilterBox_Impl,
+			.SetCameraStartView        = SetCameraStartView_Impl
 		};
 		return &api;
 	}
