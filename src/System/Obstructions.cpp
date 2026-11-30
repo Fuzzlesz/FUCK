@@ -15,6 +15,7 @@ namespace
 	constexpr float STOP_GAP       =  40.0f;   // sight lines stop this far in front of the body, so what stands beside it or touches it stays
 	constexpr float BODY_WIDTH     =  50.0f;   // sight lines also go this far either side of the body, across the view, so they widen like a cone
 	constexpr float FRONT_GAP      =  60.0f;   // how far nearer than the body something small must be to count as in front of it
+	constexpr float AT_BODY        =  30.0f;   // something this near the body's head, chest, pelvis, knees or hands, and no nearer the camera than it, is what they're at (the chest they kneel at, the bed beside them), and stays
 	constexpr float REACH_PAD      = 128.0f;   // searched this far past the camera's distance from the body
 
 	// Sizes, by the largest extent in the world
@@ -135,6 +136,7 @@ namespace
 	{
 		std::vector<RE::NiPoint3> bones;    // the body itself: head, chest and pelvis, and a horse's back
 		std::vector<RE::NiPoint3> targets;  // where the sight lines go: across the body and either side of it
+		std::vector<RE::NiPoint3> reach;    // what the body's at is this near: the bones, the knees and the hands
 		float nearDepth = 0.0f;
 		float feetZ = 0.0f;
 	};
@@ -160,6 +162,14 @@ namespace
 		const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
 		const RE::NiPoint3 knees = pelvis->world.translate - up * ((pelvis->world.translate.z - body.feetZ) * 0.5f);
 		const RE::NiPoint3 side = view.right * BODY_WIDTH;
+		body.reach = body.bones;
+		body.reach.push_back(knees);
+		for (const char* hand : { "NPC L Hand [LHnd]", "NPC R Hand [RHnd]" }) {
+			if (auto* node = model->GetObjectByName(hand)) {
+				body.reach.push_back(node->world.translate);
+			}
+		}
+
 		std::vector<RE::NiPoint3> points{ head->world.translate + up * 20.0f, head->world.translate, chest->world.translate };
 		if (!upperBody) {
 			points.push_back(pelvis->world.translate);
@@ -349,6 +359,7 @@ namespace
 		bool aboveFloor = false;
 		bool onScreen = false;
 		bool holdsBody = false;  // the body's inside it (a room's mesh, the seat they're on), which is never hidden, as that'd take it away
+		bool atBody = false;     // the body's at it (AT_BODY), so it stays and takes nothing with it
 	};
 
 	Measured Measure(const Measured& shape, const View& view, const Body& body)
@@ -366,6 +377,18 @@ namespace
 		measured.holdsBody = std::ranges::any_of(body.bones, [&](const RE::NiPoint3& bone) {
 			return measured.isBox ? Inside(measured.toLocal * bone, measured.min, measured.max) : measured.center.GetDistance(bone) < measured.radius;
 		});
+		// how near a point comes to it, in the world
+		const auto distance = [&](const RE::NiPoint3& point) {
+			if (!measured.isBox) {
+				return point.GetDistance(measured.center) - measured.radius;
+			}
+			const RE::NiPoint3 local = measured.toLocal * point;
+			const RE::NiPoint3 nearest{ std::clamp(local.x, measured.min.x, measured.max.x), std::clamp(local.y, measured.min.y, measured.max.y),
+				std::clamp(local.z, measured.min.z, measured.max.z) };
+			return local.GetDistance(nearest) * measured.scale;
+		};
+		measured.atBody = measured.farDepth >= body.nearDepth &&
+		                  std::ranges::any_of(body.reach, [&](const RE::NiPoint3& point) { return distance(point) < AT_BODY; });
 		return measured;
 	}
 
@@ -421,7 +444,7 @@ namespace
 		if (measured.size <= LARGEST && measured.farDepth < body.nearDepth - FRONT_GAP + margin) {
 			return true;
 		}
-		if (measured.holdsBody) {
+		if (measured.holdsBody || measured.atBody) {
 			return false;
 		}
 
@@ -549,7 +572,7 @@ namespace
 		if (!measured.isBox || ref.GetFormType() == RE::FormType::ActorCharacter) {
 			return std::nullopt;
 		}
-		if (!inTheWay && (measured.size > LARGEST || !measured.onScreen || measured.holdsBody)) {
+		if (!inTheWay && (measured.size > LARGEST || !measured.onScreen || measured.holdsBody || measured.atBody)) {
 			return std::nullopt;
 		}
 
