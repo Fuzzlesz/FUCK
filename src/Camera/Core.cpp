@@ -18,6 +18,9 @@ namespace
 	constexpr float FRAMING_HELD_TURN_TIME    =  0.4f;   // seconds the view takes to turn back to the base's once held framing's let go
 	constexpr int   FRAMING_SETTLE_FRAMES     =  5;      // how many updates the framing is recalculated for after it's applied instantly, while the subject's pose settles
 	constexpr float FRAMING_POSE_CHANGE       =  0.05f;  // kFollowPose: how much the body's height must change, as a share, before the framing follows, so idle sway can't
+	constexpr float FRAMING_POSE_SHIFT        =  0.2f;   // kFollowPose: or how far its middle must move across from where they stand, as a share of its height. Idle sway doesn't, a smith turning to the bellows does
+	constexpr float FRAMING_POSE_RESTING      =  0.1f;   // kFollowPose: once following, how slowly its middle must move, as a share of its height a second, to count as at rest
+	constexpr float FRAMING_POSE_SETTLE       =  0.3f;   // kFollowPose: and for how long, before the framing stops following it
 	constexpr float FRAMING_FOLLOW_SPEED      =  4.0f;
 	constexpr float FRAMING_POSE_STILL        =  0.02f;  // kFollowPose: how little the body's height may change between frames, as a share, to count as holding still
 	constexpr float FRAMING_POSE_HOLD         =  0.4f;   // kFollowPose, armed: seconds a changed pose must hold still before it's framed, so a draw or sheathe plays out first. Unarmed, a pose (a kneel at a chest) is followed as it changes
@@ -44,6 +47,16 @@ namespace
 	constexpr float TURN_SPEED_RATE           = 20.0f;   // turnCoast: about the last 50 ms of a drag sets the speed it carries
 	constexpr float TURN_COAST_TIME           =  0.05f;  // turnCoast: the carried speed's decay, so a coast is mostly gone in 150 ms
 	constexpr float TURN_COAST_MIN            =  0.05f;  // turnCoast: radians a second, below which it stops
+
+	// An offset from where the subject stands, turned into their own frame (across, ahead, up), so turning them on the spot leaves it as it is
+	RE::NiPoint3 ToFacing(const RE::NiPoint3& a_offset, std::optional<float> a_facing)
+	{
+		if (!a_facing)
+			return a_offset;
+		const float c = std::cos(*a_facing);
+		const float s = std::sin(*a_facing);
+		return { a_offset.x * c - a_offset.y * s, a_offset.x * s + a_offset.y * c, a_offset.z };
+	}
 
 	float InputAxis(std::uint32_t a_positive, std::uint32_t a_negative)
 	{
@@ -735,12 +748,35 @@ namespace Camera
 			const bool  still  = std::abs(height - _poseHeight) <= _poseHeight * FRAMING_POSE_STILL;
 			_poseHeight        = height;
 			_poseStillFor      = still ? _poseStillFor + a_interval : 0.0f;
+
+			// How fast its middle moves round where they stand, in their own frame, for when a follow can stop. Turning them doesn't count
+			const auto  centre = ToFacing(body.centre - _host.GetAnchor().value_or(_originalTranslate), _host.GetFacing());
+			const float speed  = a_interval > 0.0f ? centre.GetDistance(_poseCentreLast) / a_interval : 0.0f;
+			_poseCentreLast    = centre;
+
 			// Unarmed, followed as it goes, so an animation (a kneel at a chest) is framed while it plays rather than once it's over
 			const bool  armed  = _framingArmed || _host.HasWeaponOut();
 			const bool  swap   = _framingArmed && height < _framingHeight;
 			const float hold   = _host.FramesPart() ? FRAMING_PART_HOLD : !armed ? 0.0f : swap ? FRAMING_POSE_HOLD_SMALLER : FRAMING_POSE_HOLD;
-			if (_poseStillFor >= hold && std::abs(height - _framingHeight) > _framingHeight * FRAMING_POSE_CHANGE) {
+
+			// Its height changed, or it moved across from where they stand, as an animation that steps or leans away does. Turned on the spot
+			// it hasn't, as a drawn weapon's stance would otherwise carry the framing round with them
+			const bool resized = std::abs(height - _framingHeight) > _framingHeight * FRAMING_POSE_CHANGE;
+			const auto drift   = centre - _framingCentre;
+			const bool shifted = !_host.FramesPart() && std::hypot(drift.x, drift.y) > _framingHeight * FRAMING_POSE_SHIFT;
+			if (!_poseFollowing && _poseStillFor >= hold && (resized || shifted)) {
+				_poseFollowing = true;
+				_poseRestFor   = 0.0f;
+			}
+
+			// Once it's begun, framed afresh every frame until it comes to rest, so the eased camera tracks the movement smoothly rather than
+			// catching up in steps each time it gets far enough off
+			if (_poseFollowing) {
 				UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
+				const bool resting = still && speed <= _framingHeight * FRAMING_POSE_RESTING;
+				_poseRestFor       = resting ? _poseRestFor + a_interval : 0.0f;
+				if (_poseRestFor >= FRAMING_POSE_SETTLE)
+					_poseFollowing = false;
 			}
 		}
 
@@ -900,6 +936,7 @@ namespace Camera
 			_framingCamDeltaTo = _framingCamDeltaTo + _framingAdjust;
 		}
 		_framingPivotDeltaTo = framedPivot - anchor;
+		_framingCentre       = ToFacing(body.centre - anchor, _host.GetFacing());
 		_framingFacing       = _host.GetFacing();
 		_framingDistanceTo   = std::max(framing->depth - pivotDepth, 0.0f);
 		_framingHeight       = body.top.GetDistance(body.bottom);  // along the body, so it holds for one lying down too

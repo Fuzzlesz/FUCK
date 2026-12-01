@@ -332,9 +332,13 @@ namespace Camera
 		float        _easeFromRotX     = 0.0f;
 		float        _easeFromRoll     = 0.0f;
 		float        _framingHeight    = 0.0f;
+		RE::NiPoint3 _framingCentre{};           // kFollowPose: the body's middle from where they stand, in their own frame, as framed
 		bool         _framingArmed     = false;  // whether the subject had a weapon out when last framed
 		float        _poseHeight       = 0.0f;   // kFollowPose: the body's height last frame
 		float        _poseStillFor     = 0.0f;   // kFollowPose: seconds it's held still
+		RE::NiPoint3 _poseCentreLast{};          // kFollowPose: the body's middle last frame, the same way
+		bool         _poseFollowing    = false;  // kFollowPose: framed afresh each frame till the body comes to rest
+		float        _poseRestFor      = 0.0f;   // kFollowPose: seconds it's been at rest while followed
 		RE::NiPoint3 _partLast{};                // kFollowPose: a framed part's place last frame, from the anchor
 		float        _partStillFor   = 0.0f;     // kFollowPose: seconds it's been at rest
 		float        _framingSpread  = 0.0f;     // the space between two framed together, as framed
