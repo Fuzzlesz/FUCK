@@ -1470,9 +1470,17 @@ namespace FUCK::Host
 		return ImGui::FilterBox(label, hint, buf, bufSize, flags);
 	}
 
-	static bool SetCameraStartView_Impl(ICameraClient* client, const CameraStartView* view)
+	// ==================================================
+	// Version 10
+	// ==================================================
+	static bool SetCameraStartView_Impl(ICameraClient* client, const CameraStartView* view) { return MANAGER(Camera)->SetStartView(client, view); }
+
+	static bool IsFavourite_Impl(const char* plugin, const char* list, const char* name) { return FUCK::FavouritesManager::GetSingleton()->IsFavourited(plugin, list, name); }
+	static void SetFavourite_Impl(const char* plugin, const char* list, const char* name, bool favourite) { FUCK::FavouritesManager::GetSingleton()->SetFavourite(plugin, list, name, favourite); }
+	static void ForEachFavourite_Impl(const char* plugin, const char* list, void (*callback)(const char*, void*), void* userdata)
 	{
-		return MANAGER(Camera)->SetStartView(client, view);
+		for (const auto& name : FUCK::FavouritesManager::GetSingleton()->GetFavourites(plugin, list))
+			callback(name.c_str(), userdata);
 	}
 
 	// ==================================================
@@ -1858,7 +1866,12 @@ namespace FUCK::Host
 			.DrawMeshes                = DrawMeshes_Impl,
 			.ReadMeshMaterial          = ReadMeshMaterial_Impl,
 			.FilterBox                 = FilterBox_Impl,
-			.SetCameraStartView        = SetCameraStartView_Impl
+
+			// Version 10
+			.SetCameraStartView        = SetCameraStartView_Impl,
+			.IsFavourite               = IsFavourite_Impl,
+			.SetFavourite              = SetFavourite_Impl,
+			.ForEachFavourite          = ForEachFavourite_Impl
 		};
 		return &api;
 	}

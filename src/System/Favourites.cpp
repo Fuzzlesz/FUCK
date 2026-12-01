@@ -46,9 +46,15 @@ namespace FUCK
 
 		fs::create_directories(fs::path(path).parent_path());
 
-		std::string buffer;
-		if (auto ec = glz::write_file_json(toSave, path, buffer)) {
+		// Written beside it, then swapped in, so a crash part way leaves the last whole file rather than half of one
+		const std::string temp = path + ".tmp";
+		std::string       buffer;
+		if (auto ec = glz::write_file_json(toSave, temp, buffer)) {
 			logger::warn("FUCK: Failed to save favourites to {} ({})", path, glz::format_error(ec, buffer));
+			return;
+		}
+		if (!::MoveFileExW(fs::path(temp).c_str(), fs::path(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+			logger::warn("FUCK: Failed to save favourites to {} (error {})", path, GetLastError());
 		}
 	}
 
@@ -91,5 +97,15 @@ namespace FUCK
 		// SaveFavourites leaves it out of the file
 
 		SaveFavourites(a_pluginName);
+	}
+
+	// A plugin's own list (IsFavourite() and the rest in the API), saved only when it changes
+	void FavouritesManager::SetFavourite(const std::string& a_pluginName, const std::string& a_list, const std::string& a_name, bool a_favourite)
+	{
+		LoadFavourites(a_pluginName);
+		auto&      names   = _favourites[a_pluginName][a_list];
+		const bool changed = a_favourite ? names.emplace(a_name).second : names.erase(a_name) > 0;
+		if (changed)
+			SaveFavourites(a_pluginName);
 	}
 }
