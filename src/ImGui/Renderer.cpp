@@ -311,7 +311,9 @@ namespace ImGui::Renderer
 			}
 		}
 
-		// Hooks PostDisplay for any open menu's class not hooked yet
+		// Hooks PostDisplay once for each open menu's class. A plugin that hooks the same class after us still calls on into Thunk, but
+		// hooking it again would cut that plugin out, as Thunk calls the original it saved first. Skyrim Load Progress hooks MistMenu
+		// like this to hide the load screen, after we've already hooked the mist shown at startup
 		void Scan()
 		{
 			const auto ui = RE::UI::GetSingleton();
@@ -326,10 +328,11 @@ namespace ImGui::Renderer
 				}
 				const auto vtable  = *reinterpret_cast<std::uintptr_t**>(menu.get());
 				const auto address = reinterpret_cast<std::uintptr_t>(vtable);
-				if (address == hud || address == cursor || vtable[6] == reinterpret_cast<std::uintptr_t>(&Thunk)) {
+				const auto count = s_hookedCount.load(std::memory_order_relaxed);
+				if (address == hud || address == cursor || vtable[6] == reinterpret_cast<std::uintptr_t>(&Thunk) ||
+					std::any_of(s_hooked.begin(), s_hooked.begin() + count, [&](const Hooked& a_hooked) { return a_hooked.vtable == vtable; })) {
 					continue;
 				}
-				const auto count = s_hookedCount.load(std::memory_order_relaxed);
 				if (count >= s_hooked.size()) {
 					return;
 				}
