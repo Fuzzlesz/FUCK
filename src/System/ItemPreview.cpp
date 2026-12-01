@@ -43,7 +43,7 @@ namespace
 			if (std::exchange(installed, true))
 				return;
 
-			REL::Relocation<std::uintptr_t> target{ REL::VariantID(50884, 51757, 50884) };
+			REL::Relocation<std::uintptr_t> target{ RELOCATION_ID(50884, 51757) };
 			SKSE::GetTrampoline().write_branch<5>(target.address(), thunk);
 			logger::info("Installed item preview hook");
 		}
