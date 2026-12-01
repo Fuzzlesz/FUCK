@@ -41,6 +41,36 @@ namespace
 		}
 	}
 
+	// The temp effects' own updates, which the paused world skips: a shader's membrane and particles (34913) and an art's sequences (34657).
+	// An effect about to run out is held at its age, as the engine would finish it with the world running
+	void UpdateTempEffects(RE::Actor* a_actor, float a_dt)
+	{
+		auto* const lists = RE::ProcessLists::GetSingleton();
+		if (!lists) {
+			return;
+		}
+		const auto          handle = a_actor->GetHandle();
+		RE::BSSpinLockGuard guard(lists->magicEffectsLock);
+		for (const auto& temp : lists->magicEffects) {
+			if (!temp) {
+				continue;
+			}
+			const auto type = temp->GetType();
+			if (type != RE::TEMP_EFFECT_TYPE::kRefShader && type != RE::TEMP_EFFECT_TYPE::kRefModel &&
+				type != RE::TEMP_EFFECT_TYPE::kRefDefault) {
+				continue;
+			}
+			auto* const effect = static_cast<RE::ReferenceEffect*>(temp.get());
+			if (effect->target != handle || effect->finished) {
+				continue;
+			}
+			if (effect->lifetime >= 0.0f && effect->age + a_dt >= effect->lifetime) {
+				continue;
+			}
+			effect->Update(a_dt);
+		}
+	}
+
 	void CollectAnimatedWorn(RE::Actor* a_actor, Nodes& a_out)
 	{
 		const auto& biped = a_actor->GetBiped1(false);
@@ -250,6 +280,9 @@ namespace Effects
 		{
 			auto&               flipMode = RE::BSShaderManager::State::GetSingleton().textureTransformFlipMode;
 			const VisibleUVSlot restore{ flipMode, std::exchange(flipMode, 0u) };
+			if (step > 0.0f) {
+				UpdateTempEffects(actor, step);
+			}
 			for (auto* node : roots) {
 				auto* ancestor = node->parent;
 				while (ancestor && !roots.contains(ancestor))
