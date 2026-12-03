@@ -1261,24 +1261,22 @@ namespace Camera
 		_smoothScrollZoom = 0.0f;
 		ClearFocus();
 
-		// Framing the body eases out the moves so the camera settles on it, and turning it off eases back to them
+		// Framing the body eases out the moves so the camera settles on it, and turning it off eases back to them. The orbit stays either
+		// way, so it zooms from where the camera's been turned to rather than winding back round to the front
 		if (_isFramed) {
 			_framingRect   = a_rect;
 			_framingMargin = a_margin;
 			_hasFraming    = false;
 
 			_unframedOffset  = _targetCamOffset;
-			_unframedRotZ    = _targetCamRotZ;
 			_unframedRotX    = _targetCamRotX;
 			// A kept view keeps its moves too, as easing them away would move the camera
 			if (!_keepView) {
 				_targetCamOffset = { 0.0f, 0.0f, 0.0f };
-				_targetCamRotZ   = 0.0f;
 				_targetCamRotX   = 0.0f;
 			}
 		} else {
 			_targetCamOffset = _unframedOffset;
-			_targetCamRotZ   = _unframedRotZ;
 			_targetCamRotX   = _unframedRotX;
 		}
 	}
@@ -1572,7 +1570,6 @@ namespace Camera
 		_startFovOffset      = 0.0f;
 		_appliedFovOffset    = 0.0f;
 		_unframedOffset      = { 0.0f, 0.0f, 0.0f };
-		_unframedRotZ        = 0.0f;
 		_unframedRotX        = 0.0f;
 		_isFramed            = false;
 		_startedFramed       = false;

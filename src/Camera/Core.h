@@ -345,9 +345,8 @@ namespace Camera
 		float        _cameraDistance = 0.0f;     // camera to pivot as last composed, which speeds scale by
 		bool         _startedFramed  = false;    // the session opened framed, which the reset gesture goes back to
 
-		// The moves made before framing the body, which turning it off goes back to
+		// The moves made before framing the body, which turning it off goes back to. Not the orbit, which framing keeps
 		RE::NiPoint3 _unframedOffset{ 0.0f, 0.0f, 0.0f };
-		float        _unframedRotZ     = 0.0f;
 		float        _unframedRotX     = 0.0f;
 		float        _pendingScroll    = 0.0f;
 		float        _smoothScrollZoom = 0.0f;
