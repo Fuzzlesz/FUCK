@@ -871,7 +871,8 @@ namespace Camera
 	}
 
 	// Framing holds the head where it was measured, so a wide shot doesn't sway with an idle. Zoomed in, that drift leaves the frame,
-	// so the live head is followed more as the camera closes in, fully by halfway
+	// so the live head is followed more as the camera closes in, fully by halfway. Turned since, it's taken back round to where it'd be
+	// had they not turned, so only its own drift is followed, not its swing round where they stand
 	RE::NiPoint3 Core::HeadFollow(const RE::NiPoint3& a_anchor) const
 	{
 		constexpr float HEAD_FOLLOW_FULL = 0.5f;  // share of the way in at which the head's followed fully
@@ -884,7 +885,10 @@ namespace Camera
 
 		const float in = std::clamp(_camOffset.y / (_framingDistance * HEAD_FOLLOW_FULL), 0.0f, 1.0f);
 		const float w  = in * in * (3.0f - 2.0f * in);
-		return (*head - (a_anchor + _framingPivotDelta)) * w;
+		auto        at = *head - a_anchor;
+		if (const auto facing = _host.GetFacing(); facing && _framingFacing)
+			at = ToFacing(ToFacing(at, *facing), -*_framingFacing);
+		return (at - _framingPivotDelta) * w;
 	}
 
 	void Core::UpdateFraming(const RE::NiPoint3& a_pivot, bool a_ease)
