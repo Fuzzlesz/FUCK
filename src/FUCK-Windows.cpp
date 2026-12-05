@@ -170,6 +170,16 @@ void FUCKMan::DrawClosingWindows(ImDrawData* a_drawData)
 			it = s_closing.erase(it);
 			continue;
 		}
+		// Text and frames draw from the font atlas, whose texture ImGui replaces and frees when it grows. A copy made before then
+		// points at the old one, so the fade ends there
+		auto* atlas = ImGui::GetIO().Fonts->TexData;
+		if (std::ranges::any_of(closing.copies, [atlas](const ClosingWindow::Copy& a_copy) {
+				return std::ranges::any_of(a_copy.list->CmdBuffer, [atlas](const ImDrawCmd& a_cmd) { return a_cmd.ElemCount && a_cmd.TexRef._TexData && a_cmd.TexRef._TexData != atlas; });
+			})) {
+			FreeCopies(closing);
+			it = s_closing.erase(it);
+			continue;
+		}
 		const ImVec2 shift = closing.away * (1.0f - alpha);
 		for (auto& copy : closing.copies) {
 			for (int i = 0; i < copy.list->VtxBuffer.Size; ++i) {

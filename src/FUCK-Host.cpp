@@ -508,21 +508,39 @@ namespace FUCK::Host
 		}
 	}
 
+	// Images let go of, kept until the frame's drawn (ReleaseLetGoImages). ImGui only draws at the frame's end, from the view each
+	// image gave it, so a plugin that drew an image and let it go in the same frame had freed what ImGui then drew from
+	static std::mutex                                   g_letGoLock;
+	static std::vector<std::shared_ptr<ImGui::Texture>> g_letGo;
+
 	static void ReleaseImage_Impl(void* tex)
 	{
 		if (!tex)
 			return;
 
+		std::shared_ptr<ImGui::Texture> texture;
 		{
 			std::scoped_lock lock(g_requestedLock);
 			if (auto it = g_requested.find(tex); it != g_requested.end()) {
 				ImGui::ImageLoader::Cancel(it->second.get());
+				texture = std::move(it->second);
 				g_requested.erase(it);
-				return;
 			}
 		}
+		if (!texture)
+			texture.reset(static_cast<ImGui::Texture*>(tex));
 
-		delete static_cast<ImGui::Texture*>(tex);
+		std::scoped_lock lock(g_letGoLock);
+		g_letGo.push_back(std::move(texture));
+	}
+
+	void ReleaseLetGoImages()
+	{
+		std::vector<std::shared_ptr<ImGui::Texture>> letGo;
+		{
+			std::scoped_lock lock(g_letGoLock);
+			letGo.swap(g_letGo);
+		}
 	}
 
 	static void GetImageInfo_Impl(void* tex, float* w, float* h)

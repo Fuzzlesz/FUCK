@@ -1,3 +1,4 @@
+#include "FUCK-Host.h"
 #include "FUCK-Man.h"
 
 #include "Camera/Manager.h"
@@ -191,6 +192,7 @@ namespace ImGui::Renderer
 		g_vrHelper.RenderFrame();
 
 		DrawHud();
+		FUCK::Host::ReleaseLetGoImages();
 	}
 
 	void DrawHud()
@@ -374,6 +376,11 @@ namespace ImGui::Renderer
 				ID3D11RenderTargetView* pOldRTV = nullptr;
 				ID3D11DepthStencilView* pOldDSV = nullptr;
 				context->OMGetRenderTargets(1, &pOldRTV, &pOldDSV);
+
+				// What's still bound at Present is left over from the frame, some of it maybe already freed, and ImGui binds back what it
+				// found once it's drawn. A wrapped device (ENB, ReShade) that still reported a freed buffer had it bound again and crashed
+				// in d3d11 on 'tm'. The frame's done with it, so it's cleared first and ImGui puts back nothing
+				context->ClearState();
 
 				// Bind backbuffer.
 				context->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
