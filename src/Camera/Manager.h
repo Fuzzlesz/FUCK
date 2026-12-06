@@ -75,6 +75,14 @@ namespace Camera
 		std::optional<float> subjectYaw;
 		// Where the subject faced as the session began, which Reset turns it back to
 		std::optional<float> startSubjectYaw;
+		// Handed back by a session carrying it on: the subject eases back to how this one had them, from wherever they face as it resumes
+		struct TurnBack
+		{
+			float                to = 0.0f;
+			std::optional<float> from;
+			float                elapsed = 0.0f;
+		};
+		std::optional<TurnBack> turnBack;
 		float                tilt = 0.0f;  // offset bases: radians the base camera's tilted down, startTilt or SetCameraStartView()
 
 		// A pose to land on at the next update: SetCameraPose() on the offset bases, or kStartFromView, which eases on into the session's start

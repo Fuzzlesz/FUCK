@@ -449,6 +449,9 @@ namespace Camera
 					handBack->pendingPoseEases = true;
 					handBack->carriedBack      = true;
 				}
+				// Eased rather than snapped on resume, with the camera. Its start facing when it never turned them itself
+				if (const auto to = handBack->subjectYaw ? handBack->subjectYaw : handBack->startSubjectYaw)
+					handBack->turnBack = Session::TurnBack{ *to };
 			}
 		} else {
 			Obstructions::Restore(client);
@@ -475,6 +478,7 @@ namespace Camera
 		Effects::Reset();
 		auto& session = *_current;
 		session.frontViewEase.reset();
+		session.turnBack.reset();
 
 		// Remembered now, as the newer session owns the base camera until this one resumes. What it hid and its held head go on to a
 		// session carrying on its view
@@ -539,7 +543,7 @@ namespace Camera
 		_current       = &session;
 
 		// Another session may have turned the subject in the meantime
-		if (session.subjectYaw) {
+		if (session.subjectYaw && !session.turnBack) {
 			SetSubjectYaw(*session.subjectYaw);
 		}
 		HoldHead();
@@ -871,6 +875,7 @@ namespace Camera
 			RevertNode();
 			_current->pendingPose.reset();
 			_current->frontViewEase.reset();
+			_current->turnBack.reset();
 			const float startFov = _current->core.GetStartFov();
 			_current->core.Reset();
 
@@ -937,6 +942,7 @@ namespace Camera
 		session.hasSubject = a_subject != nullptr;
 		session.alsoFramed = a_alsoFramed ? a_alsoFramed->GetHandle() : RE::ActorHandle{};
 		session.subjectYaw.reset();
+		session.turnBack.reset();
 
 		// The held third-person camera stays where it is, then follows the new subject as it followed the last
 		auto after = GetSubject();
@@ -1435,6 +1441,21 @@ namespace Camera
 
 				// Only the client tick advances the ease. The game can also reapply the camera between ticks.
 				ease->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
+			}
+		}
+		if (auto& turn = session.turnBack; turn) {
+			constexpr float TURN_BACK_DURATION = 0.4f;
+			if (!turn->from)
+				turn->from = GetSubjectYaw();
+			if (!turn->from) {
+				turn.reset();
+			} else {
+				turn->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
+				const float progress = std::clamp(turn->elapsed / TURN_BACK_DURATION, 0.0f, 1.0f);
+				const float blend    = progress * progress * (3.0f - 2.0f * progress);
+				SetSubjectYaw(*turn->from + std::remainder(turn->to - *turn->from, 2.0f * std::numbers::pi_v<float>) * blend);
+				if (progress >= 1.0f)
+					turn.reset();
 			}
 		}
 		const auto composedAt = translate;
