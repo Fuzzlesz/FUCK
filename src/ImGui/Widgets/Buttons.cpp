@@ -943,7 +943,8 @@ namespace ImGui
 		a_out.pictureMax = picture.Max;
 
 		// Its picture shown large over the card's tooltip, when the caller sets one
-		if ((a_out.hovered || focus) && a_tex && a_desc.tooltipPicture > 0.0f)
+		// Focused only with the nav cursor showing, as a clicked card keeps focus while the mouse moves on to another tooltip
+		if ((a_out.hovered || (focus && GImGui->NavCursorVisible)) && a_tex && a_desc.tooltipPicture > 0.0f)
 			SetTooltipPicture(a_tex, ImVec2(a_desc.tooltipPicture, a_desc.tooltipPicture * std::max(0.01f, a_desc.aspect)));
 
 		auto*       drawList = GetWindowDrawList();
