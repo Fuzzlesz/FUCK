@@ -11,6 +11,7 @@
 #define SMOOTHCAM_API_COMMONLIB
 #include "API/CinemacamAPI.h"
 #include "API/SmoothCamAPI.h"
+#include "API/TrueDirectionalMovementAPI.h"
 
 namespace
 {
@@ -325,6 +326,7 @@ namespace Camera
 		HoldHead();
 		UpdateSmoothCam();
 		UpdateCinemacam();
+		UpdateTDM();
 
 		// Put on the camera now, a view handed over or the start, as a client beginning after its update for the frame (SPII swapping who it
 		// shows) would otherwise have a frame drawn from where it set the camera up for its base
@@ -354,6 +356,7 @@ namespace Camera
 		TryResume();
 		UpdateSmoothCam();
 		UpdateCinemacam();
+		UpdateTDM();
 
 		// A camera handed back opens on the view it was left at and eases into the resumed session's own framing, put on now so no frame
 		// shows the game's
@@ -711,6 +714,27 @@ namespace Camera
 		}
 	}
 
+	// With a weapon or magic out, TDM turns the player to the game camera's heading, so with time running (Skyrim Souls) they turned their
+	// back on the session's view. Its yaw control is held while a session turns the player's heading, and set to their own yaw each
+	// update, so only FUCK turns them. Turning off its directional movement instead let the game turn them
+	void Manager::UpdateTDM()
+	{
+		static const auto tdm    = static_cast<TDM_API::IVTDM2*>(TDM_API::RequestPluginAPI(TDM_API::InterfaceVersion::V2));
+		const auto        player = RE::PlayerCharacter::GetSingleton();
+		const bool        wanted = tdm && player && TurnsHeading() && GetSubject() == player;
+		const auto        handle = SKSE::GetPluginHandle();
+		if (wanted != _holdsTDMYaw) {
+			if (wanted) {
+				_holdsTDMYaw = tdm->RequestYawControl(handle, 0.0f) == TDM_API::APIResult::OK;
+			} else {
+				tdm->ReleaseYawControl(handle);
+				_holdsTDMYaw = false;
+			}
+		}
+		if (_holdsTDMYaw)
+			tdm->SetPlayerYaw(handle, player->GetAngleZ());
+	}
+
 	void Manager::UpdateCinemacam()
 	{
 		// Borrowed while any session is open, as Cinemacam otherwise moves the camera and FOV on top of ours, its menu cameras included,
@@ -907,6 +931,7 @@ namespace Camera
 
 		session.startSubjectYaw = GetSubjectYaw();
 		HoldHead();
+		UpdateTDM();
 		session.core.Reframe(session.flags & FUCK::CameraSessionFlags::kInstantMoves);
 		Notify(FUCK::CameraEvent::kSubjectChanged, session.context);
 		return true;
@@ -1173,6 +1198,7 @@ namespace Camera
 			UpdateObstructions(a_interval);
 			UpdateEffects(a_interval);
 		}
+		UpdateTDM();
 	}
 
 	void Manager::UpdateEffects(float a_interval)

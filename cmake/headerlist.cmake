@@ -7,6 +7,7 @@ set(headers ${headers}
 	src/API/IconsGameIcons.h
 	src/Camera/API/CinemacamAPI.h
 	src/Camera/API/SmoothCamAPI.h
+	src/Camera/API/TrueDirectionalMovementAPI.h
 	src/Camera/CameraEffects.h
 	src/Camera/Core.h
 	src/Camera/Effects.h

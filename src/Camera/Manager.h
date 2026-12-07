@@ -254,6 +254,7 @@ namespace Camera
 
 		void UpdateSmoothCam();
 		void UpdateCinemacam();
+		void UpdateTDM();
 		void Notify(FUCK::CameraEvent a_event, const std::string& a_context) const;
 
 		struct Listener
@@ -291,6 +292,7 @@ namespace Camera
 		float _saveButtonW   = 0.0f;
 
 		bool _holdsSmoothCam   = false;
+		bool _holdsTDMYaw      = false;
 		bool _smoothCamRefused = false;  // refused since last asked, so the refusal's logged once
 		bool _holdsCinemacam   = false;
 	};
