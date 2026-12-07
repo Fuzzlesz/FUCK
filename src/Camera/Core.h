@@ -76,6 +76,9 @@ namespace Camera
 
 		// Turns the subject back to how it faced as the session began
 		virtual void ResetSubject() = 0;
+
+		// Whether a subject pose (SetCameraSubjectPose) is easing on or off, so the body's still changing towards where it lands
+		virtual bool IsPoseEasing() = 0;
 	};
 
 	// Where the offsets are heading, for presets
@@ -297,6 +300,8 @@ namespace Camera
 		float                  _framingDistance   = 0.0f;
 		bool                   _isFramed          = false;
 		bool                   _framingHeld       = false;  // HoldFraming()
+		bool                   _poseEasing        = false;  // a subject pose easing on or off, as of the last update
+		bool                   _poseLanded        = false;  // and since landed, so kFollowPose takes the body as it left it, not as a change to follow
 		bool                   _framedBeforeKeep  = false;
 		bool                   _keepView          = false;  // KeepView(): framing starts from the view as it is, and the base's turn is held
 		bool                   _keepViewPending   = false;  // KeepView(): the next framing measures how far it is from the view

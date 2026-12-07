@@ -1502,6 +1502,11 @@ namespace FUCK::Host
 	}
 
 	// ==================================================
+	// Version 11
+	// ==================================================
+	static bool SetCameraSubjectPose_Impl(ICameraClient* client, const CameraSubjectPose* pose) { return MANAGER(Camera)->SetSubjectPose(client, pose); }
+
+	// ==================================================
 	// CreateInterface
 	// ==================================================
 	FUCK_Interface* CreateInterface()
@@ -1889,7 +1894,10 @@ namespace FUCK::Host
 			.SetCameraStartView        = SetCameraStartView_Impl,
 			.IsFavourite               = IsFavourite_Impl,
 			.SetFavourite              = SetFavourite_Impl,
-			.ForEachFavourite          = ForEachFavourite_Impl
+			.ForEachFavourite          = ForEachFavourite_Impl,
+
+			// Version 11
+			.SetCameraSubjectPose      = SetCameraSubjectPose_Impl
 		};
 		return &api;
 	}

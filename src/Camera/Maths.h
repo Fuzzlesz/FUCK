@@ -166,6 +166,61 @@ namespace Camera::Maths
 		return true;
 	}
 
+	// A rotation part way to another, by the shortest turn, through quaternions converted both ways here so the convention matches
+	inline RE::NiMatrix3 BlendRotation(const RE::NiMatrix3& a_from, const RE::NiMatrix3& a_to, float a_t)
+	{
+		auto toQuat = [](const RE::NiMatrix3& m) {
+			const auto&          e = m.entry;
+			std::array<float, 4> q{};  // w, x, y, z
+			const float          trace = e[0][0] + e[1][1] + e[2][2];
+			if (trace > 0.0f) {
+				const float s = std::sqrt(trace + 1.0f) * 2.0f;
+				q = { 0.25f * s, (e[2][1] - e[1][2]) / s, (e[0][2] - e[2][0]) / s, (e[1][0] - e[0][1]) / s };
+			} else if (e[0][0] > e[1][1] && e[0][0] > e[2][2]) {
+				const float s = std::sqrt(1.0f + e[0][0] - e[1][1] - e[2][2]) * 2.0f;
+				q = { (e[2][1] - e[1][2]) / s, 0.25f * s, (e[0][1] + e[1][0]) / s, (e[0][2] + e[2][0]) / s };
+			} else if (e[1][1] > e[2][2]) {
+				const float s = std::sqrt(1.0f + e[1][1] - e[0][0] - e[2][2]) * 2.0f;
+				q = { (e[0][2] - e[2][0]) / s, (e[0][1] + e[1][0]) / s, 0.25f * s, (e[1][2] + e[2][1]) / s };
+			} else {
+				const float s = std::sqrt(1.0f + e[2][2] - e[0][0] - e[1][1]) * 2.0f;
+				q = { (e[1][0] - e[0][1]) / s, (e[0][2] + e[2][0]) / s, (e[1][2] + e[2][1]) / s, 0.25f * s };
+			}
+			return q;
+		};
+
+		if (a_t <= 0.0f)
+			return a_from;
+		if (a_t >= 1.0f)
+			return a_to;
+
+		auto        a   = toQuat(a_from);
+		const auto  b   = toQuat(a_to);
+		const float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+		const float dir = dot < 0.0f ? -1.0f : 1.0f;
+		float       len = 0.0f;
+		for (int i = 0; i < 4; ++i) {
+			a[i] = a[i] + (b[i] * dir - a[i]) * a_t;
+			len += a[i] * a[i];
+		}
+		len = std::sqrt(len);
+		if (len < 1e-6f)
+			return a_to;
+		const float w = a[0] / len, x = a[1] / len, y = a[2] / len, z = a[3] / len;
+
+		RE::NiMatrix3 m;
+		m.entry[0][0] = 1.0f - 2.0f * (y * y + z * z);
+		m.entry[0][1] = 2.0f * (x * y - z * w);
+		m.entry[0][2] = 2.0f * (x * z + y * w);
+		m.entry[1][0] = 2.0f * (x * y + z * w);
+		m.entry[1][1] = 1.0f - 2.0f * (x * x + z * z);
+		m.entry[1][2] = 2.0f * (y * z - x * w);
+		m.entry[2][0] = 2.0f * (x * z - y * w);
+		m.entry[2][1] = 2.0f * (y * z + x * w);
+		m.entry[2][2] = 1.0f - 2.0f * (x * x + y * y);
+		return m;
+	}
+
 	// Heading of a rotation's forward axis around world Z, matching the free camera's yaw
 	inline float YawOf(const RE::NiMatrix3& a_rot)
 	{

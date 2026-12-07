@@ -64,6 +64,20 @@ namespace
 		static inline constexpr std::size_t            idx{ 0x03 };
 	};
 
+	// The player's animation update, which sets the bones everything on them is then placed from. A subject pose goes on straight after,
+	// so what hangs from the posed bones, e.g. a spell's art in a raised hand, gives off its particles from the pose, not from where the
+	// animation had the hand
+	struct PlayerUpdateAnimation
+	{
+		static void thunk(RE::PlayerCharacter* a_this, float a_delta)
+		{
+			func(a_this, a_delta);
+			MANAGER(Camera)->OnSubjectAnimated(a_this);
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+		static inline constexpr std::size_t            idx{ 0x7D };
+	};
+
 	SmoothCamAPI::IVSmoothCam2* g_smoothCam = nullptr;
 
 	// The camera settings and their INI keys. Defaults come from Config, and only values that differ are written
@@ -117,6 +131,7 @@ namespace Camera
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraUpdate>();
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetRotation>();
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetTranslation>();
+		stl::write_vfunc<RE::PlayerCharacter, PlayerUpdateAnimation>();
 
 		logger::info("Installed Camera Hooks");
 	}
@@ -278,6 +293,7 @@ namespace Camera
 			} else {
 				ReleaseHead(*continued);
 			}
+			RestoreSubjectPose(*continued);
 			if (session->flags & F::kHideObstructions)
 				Obstructions::Hand(continued->client, opts.client);
 			else
@@ -438,6 +454,7 @@ namespace Camera
 			Obstructions::Restore(client);
 		}
 		ReleaseHead(*_current);
+		RestoreSubjectPose(*_current);
 		RememberCamera();
 		LeaveBase(*_current);
 
@@ -466,6 +483,7 @@ namespace Camera
 			Obstructions::Restore(session.client);
 			ReleaseHead(session);
 		}
+		RestoreSubjectPose(session);
 
 		RevertNode();
 		RestoreMovement(session);
@@ -913,6 +931,7 @@ namespace Camera
 		auto& session = *_current;
 		auto  before  = RE::NiPointer<RE::Actor>(GetSubject());
 		ResetSubject();
+		RestoreSubjectPose(session);
 
 		session.subject    = a_subject ? a_subject->GetHandle() : RE::ActorHandle{};
 		session.hasSubject = a_subject != nullptr;
@@ -1141,6 +1160,150 @@ namespace Camera
 		a_session.heldHead = {};
 	}
 
+	bool Manager::SetSubjectPose(FUCK::ICameraClient* a_client, const FUCK::CameraSubjectPose* a_pose)
+	{
+		if (!IsActive(a_client) || !IsOffsetBase(_current->base))
+			return false;
+
+		FUCK::CameraSubjectPose pose;
+		if (a_pose && a_pose->size)
+			std::memcpy(&pose, a_pose, std::min<std::size_t>(a_pose->size, sizeof(pose)));
+		if (!pose.bones || pose.boneSize == 0)
+			pose.count = 0;
+
+		// A new subject's bones are put back, and theirs start afresh
+		auto& session = *_current;
+		auto  subject = GetSubject();
+		if (session.posed.get().get() != subject)
+			RestoreSubjectPose(session);
+		session.posed = subject ? subject->GetHandle() : RE::ActorHandle{};
+
+		// Each bone eases from where it is: a bone the last pose held from what was last written, any other from the animation
+		const auto continued = [&](Session::PosedBone& a_bone, const Session::PosedBone* a_old) {
+			if (a_old && a_old->wrote) {
+				a_bone.from          = a_old->written;
+				a_bone.base          = a_old->base;
+				a_bone.written       = a_old->written;
+				a_bone.wrote         = true;
+				a_bone.fromAnimation = false;
+			}
+		};
+
+		std::vector<Session::PosedBone> bones;
+		for (std::uint32_t i = 0; i < pose.count; ++i) {
+			FUCK::CameraBonePose bone;
+			std::memcpy(&bone, reinterpret_cast<const std::byte*>(pose.bones) + static_cast<std::size_t>(i) * pose.boneSize,
+				std::min<std::size_t>(pose.boneSize, sizeof(bone)));
+			if (!bone.node || !*bone.node)
+				continue;
+
+			Session::PosedBone posed{ .node = bone.node, .target = bone.rotate };
+			auto old = std::ranges::find(session.posedBones, posed.node, &Session::PosedBone::node);
+			continued(posed, old != session.posedBones.end() ? &*old : nullptr);
+			bones.push_back(std::move(posed));
+		}
+
+		// Bones the last pose held and this one doesn't ease back to the animation
+		for (const auto& old : session.posedBones) {
+			if (old.wrote && std::ranges::find(bones, old.node, &Session::PosedBone::node) == bones.end()) {
+				Session::PosedBone leaving{ .node = old.node, .leaving = true };
+				continued(leaving, &old);
+				bones.push_back(std::move(leaving));
+			}
+		}
+
+		session.posedBones    = std::move(bones);
+		session.poseWeight    = std::clamp(pose.weight, 0.0f, 1.0f);
+		session.poseBlendTime = std::max(pose.blendTime, 0.0f);
+		ApplySubjectPose(0.0f);
+		return true;
+	}
+
+	void Manager::ApplySubjectPose(float a_interval)
+	{
+		auto& session = *_current;
+		if (session.posedBones.empty())
+			return;
+
+		auto subject = GetSubject();
+		if (!subject || session.posed.get().get() != subject) {
+			RestoreSubjectPose(session);
+			return;
+		}
+		auto root = subject->Get3D(false);
+		if (!root)
+			return;
+
+		const float step = session.poseBlendTime <= 0.0f ? 1.0f : a_interval / session.poseBlendTime;
+
+		auto same = [](const RE::NiMatrix3& a_a, const RE::NiMatrix3& a_b) {
+			for (int row = 0; row < 3; ++row)
+				for (int col = 0; col < 3; ++col)
+					if (std::abs(a_a.entry[row][col] - a_b.entry[row][col]) > 1e-6f)
+						return false;
+			return true;
+		};
+
+		std::vector<RE::NiAVObject*> nodes;
+		for (auto& bone : session.posedBones) {
+			auto node = root->GetObjectByName(bone.node);
+			if (!node)
+				continue;
+			// What the animation set, unless the bone's still as written last, as when nothing animates it (a paused menu) or it was
+			// already posed this frame
+			if (!bone.wrote || !same(node->local.rotate, bone.written))
+				bone.base = node->local.rotate;
+
+			bone.progress      = std::min(bone.progress + step, 1.0f);
+			const float eased  = bone.progress * bone.progress * (3.0f - 2.0f * bone.progress);
+			const auto  to     = bone.leaving ? bone.base : Maths::BlendRotation(bone.base, bone.target, session.poseWeight);
+			bone.written       = Maths::BlendRotation(bone.fromAnimation ? bone.base : bone.from, to, eased);
+			bone.wrote         = true;
+			node->local.rotate = bone.written;
+			nodes.push_back(node);
+		}
+
+		// Each posed branch once, from its top, so the children move with it
+		RE::NiUpdateData ctx;
+		for (auto node : nodes) {
+			if (std::ranges::find(nodes, node->parent) == nodes.end())
+				node->Update(ctx);
+		}
+
+		// Bones back with the animation are its own again
+		std::erase_if(session.posedBones, [](const Session::PosedBone& a_bone) { return a_bone.leaving && a_bone.progress >= 1.0f; });
+		if (session.posedBones.empty())
+			session.posed = {};
+	}
+
+	bool Manager::IsPoseEasing()
+	{
+		return _current && std::ranges::any_of(_current->posedBones, [](const Session::PosedBone& a_bone) { return a_bone.progress < 1.0f; });
+	}
+
+	void Manager::OnSubjectAnimated(RE::Actor* a_actor)
+	{
+		if (_current && IsOffsetBase(_current->base) && !_current->posedBones.empty() && _current->posed.get().get() == a_actor)
+			ApplySubjectPose(0.0f);
+	}
+
+	void Manager::RestoreSubjectPose(Session& a_session)
+	{
+		if (auto actor = a_session.posed.get()) {
+			if (auto root = actor->Get3D(false)) {
+				RE::NiUpdateData ctx;
+				for (const auto& bone : a_session.posedBones) {
+					if (auto node = bone.wrote ? root->GetObjectByName(bone.node) : nullptr) {
+						node->local.rotate = bone.base;
+						node->Update(ctx);
+					}
+				}
+			}
+		}
+		a_session.posedBones.clear();
+		a_session.posed = {};
+	}
+
 	void Manager::OnFrame()
 	{
 		Core::NoteDrawnFov();
@@ -1191,6 +1354,7 @@ namespace Camera
 
 		HoldSubjectYaw();
 		HoldHead();
+		ApplySubjectPose(a_interval);
 		TurnPlayerToView(a_interval);
 		RunControls(a_interval);
 		if (IsActive(a_client)) {
@@ -1335,6 +1499,9 @@ namespace Camera
 		_current->nodeModifiedRoot = nullptr;
 		ApplyNode();
 		MatchMovementToView(a_state);
+
+		// The animation has just set the bones again for this frame
+		ApplySubjectPose(0.0f);
 	}
 
 	// With the game running (Skyrim Souls), the player walks the way the game's own camera looks, which the held view has left behind. Its

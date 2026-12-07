@@ -19,12 +19,13 @@ namespace
 	constexpr int   FRAMING_SETTLE_FRAMES     =  5;      // how many updates the framing is recalculated for after it's applied instantly, while the subject's pose settles
 	constexpr float FRAMING_POSE_CHANGE       =  0.05f;  // kFollowPose: how much the body's height must change, as a share, before the framing follows, so idle sway can't
 	constexpr float FRAMING_POSE_SHIFT        =  0.2f;   // kFollowPose: or how far its middle must move across from where they stand, as a share of its height. Idle sway doesn't, a smith turning to the bellows does
+	constexpr float FRAMING_POSE_RISE         =  0.1f;   // kFollowPose: or up or down, as a share of its height, as the upper body framed does standing out of a crouched stance
 	constexpr float FRAMING_POSE_RESTING      =  0.1f;   // kFollowPose: once following, how slowly its middle must move, as a share of its height a second, to count as at rest
 	constexpr float FRAMING_POSE_SETTLE       =  0.3f;   // kFollowPose: and for how long, before the framing stops following it
 	constexpr float FRAMING_FOLLOW_SPEED      =  4.0f;
 	constexpr float FRAMING_POSE_STILL        =  0.02f;  // kFollowPose: how little the body's height may change between frames, as a share, to count as holding still
-	constexpr float FRAMING_POSE_HOLD         =  0.4f;   // kFollowPose, armed: seconds a changed pose must hold still before it's framed, so a draw or sheathe plays out first. Unarmed, a pose (a kneel at a chest) is followed as it changes
-	constexpr float FRAMING_POSE_HOLD_SMALLER =  1.5f;   // and before it's framed smaller when it was framed armed, as swapping a drawn weapon puts it away for a moment before drawing the next
+	constexpr float FRAMING_POSE_HOLD         =  0.25f;  // kFollowPose, armed: seconds a changed pose must hold still before it's framed, so a draw or sheathe plays out first. Unarmed, a pose (a kneel at a chest) is followed as it changes
+	constexpr float FRAMING_POSE_HOLD_SMALLER =  0.9f;   // and before it's framed smaller when it was framed armed, as swapping a drawn weapon puts it away for a moment before drawing the next
 	constexpr float FRAMING_PART_HOLD         =  0.15f;  // kFollowPose, for a framed part: a held item swapped or drawn is framed this soon after it stops
 	constexpr float FRAMING_PART_SETTLE       = 15.0f;   // how far a framed part must come to rest from where it was framed, so an idle's sway can't drag a close-up
 	constexpr float FRAMING_PART_STILL        =  1.0f;   // how little a framed part may move between frames to count as at rest
@@ -734,9 +735,13 @@ namespace Camera
 		if (!_isFramed || !_hasFraming)
 			return;
 
-		// Held, nothing's measured afresh, but an ease already begun carries on to where it was going rather than stopping part way
+		// Held, nothing's measured afresh, but an ease already begun carries on to where it was going rather than stopping part way. Nor
+		// while a subject pose eases, which isn't the body's own pose changing, so the framing isn't sent after it a second time
+		const bool easing = _host.IsPoseEasing();
+		if (std::exchange(_poseEasing, easing) && !easing)
+			_poseLanded = true;
 		BodyPoints body;
-		bool       measured = !_framingHeld && _host.GetBodyPoints(body);
+		bool       measured = !_framingHeld && !easing && _host.GetBodyPoints(body);
 
 		// A kept view follows only when told to (Reframe), so turning the subject or an idle doesn't drag it round
 		if (_keepView)
@@ -754,6 +759,12 @@ namespace Camera
 			const float speed  = a_interval > 0.0f ? centre.GetDistance(_poseCentreLast) / a_interval : 0.0f;
 			_poseCentreLast    = centre;
 
+			// A subject pose landed: the framing was set as it began, so the body as it's left is what's framed, not a change to follow
+			if (std::exchange(_poseLanded, false)) {
+				_framingHeight = height;
+				_framingCentre = centre;
+			}
+
 			// Unarmed, followed as it goes, so an animation (a kneel at a chest) is framed while it plays rather than once it's over
 			const bool  armed  = _framingArmed || _host.HasWeaponOut();
 			const bool  swap   = _framingArmed && height < _framingHeight;
@@ -764,7 +775,12 @@ namespace Camera
 			const bool resized = std::abs(height - _framingHeight) > _framingHeight * FRAMING_POSE_CHANGE;
 			const auto drift   = centre - _framingCentre;
 			const bool shifted = !_host.FramesPart() && std::hypot(drift.x, drift.y) > _framingHeight * FRAMING_POSE_SHIFT;
-			if (!_poseFollowing && _poseStillFor >= hold && (resized || shifted)) {
+			// Its middle risen or sunk, e.g. the upper body, whose measure doesn't change, stood up from a weapon's crouch for a spell held
+			// in both. Up, as soon as any other change, as the head's leaving the frame. Down, armed, only once it's held as long as a swap
+			// takes, as equipping stands them up for a moment before the crouch comes back
+			const bool  risen    = !_host.FramesPart() && std::abs(drift.z) > _framingHeight * FRAMING_POSE_RISE;
+			const float riseHold = armed && drift.z < 0.0f ? FRAMING_POSE_HOLD_SMALLER : hold;
+			if (!_poseFollowing && ((_poseStillFor >= hold && (resized || shifted)) || (_poseStillFor >= riseHold && risen))) {
 				_poseFollowing = true;
 				_poseRestFor   = 0.0f;
 			}
@@ -1250,13 +1266,16 @@ namespace Camera
 		}
 
 		if (a_framed == _isFramed) {
-			// Already framed: a new area re-frames in place and keeps the offsets, e.g. once a menu's layout can be read
+			// Already framed: a new area re-frames in place and keeps the offsets, e.g. once a menu's layout can be read, easing over from
+			// where it's framed now, so a menu moving its subject aside glides there
 			bool changed = a_rect.centreX != _framingRect.centreX || a_rect.centreY != _framingRect.centreY ||
 			               a_rect.halfHeight != _framingRect.halfHeight || a_margin != _framingMargin;
 			if (_isFramed && changed) {
 				_framingRect   = a_rect;
 				_framingMargin = a_margin;
-				_hasFraming    = false;
+				// Held, it's taken up when let go
+				if (_hasFraming && !_framingHeld)
+					UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 			}
 			return;
 		}
@@ -1469,10 +1488,11 @@ namespace Camera
 		if (!_isFramed)
 			return;
 
-		// Measured afresh next update, which lands at once, or measured now and eased over
+		// Measured afresh next update, which lands at once, or measured now and eased over. Held, an eased one waits for the hold to be
+		// let go, which reframes, so changes made while held are framed together in one move
 		if (a_instant) {
 			_hasFraming = false;
-		} else {
+		} else if (!_framingHeld) {
 			UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 		}
 	}

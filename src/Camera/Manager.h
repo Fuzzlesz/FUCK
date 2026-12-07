@@ -85,6 +85,26 @@ namespace Camera
 		RE::ActorHandle heldHead;
 		bool            heldHeadTracked = false;
 
+		// SetCameraSubjectPose(): bones held over the subject's animation. Each eases on its own from where it was as the pose took it,
+		// to the pose or, dropped, back to the animation. Each keeps what the animation had, to put back, and what was last written, as a
+		// bone the animation has set since no longer matches it
+		struct PosedBone
+		{
+			RE::BSFixedString node;
+			RE::NiMatrix3     target;
+			RE::NiMatrix3     from;                   // where it eases from, unless that's the animation
+			RE::NiMatrix3     base;
+			RE::NiMatrix3     written;
+			float             progress      = 0.0f;   // 0 to 1 over the blend time
+			bool              fromAnimation = true;
+			bool              leaving       = false;  // dropped, easing back to the animation
+			bool              wrote         = false;
+		};
+		std::vector<PosedBone> posedBones;
+		RE::ActorHandle        posed;  // whose bones they are
+		float                  poseWeight    = 1.0f;
+		float                  poseBlendTime = 0.25f;
+
 		Presets              presets;
 		std::string          selectedPreset;
 		char                 presetName[64] = {};
@@ -140,6 +160,7 @@ namespace Camera
 		bool GetOffsets(const FUCK::ICameraClient* a_client, FUCK::CameraOffsets* a_offsets) const;
 		bool SetOffsets(FUCK::ICameraClient* a_client, const FUCK::CameraOffsets* a_offsets);
 		bool SetStartView(FUCK::ICameraClient* a_client, const FUCK::CameraStartView* a_view);
+		bool SetSubjectPose(FUCK::ICameraClient* a_client, const FUCK::CameraSubjectPose* a_pose);
 
 		// kFree only
 		bool GetPose(const FUCK::ICameraClient* a_client, FUCK::CameraPose* a_pose) const;
@@ -152,6 +173,7 @@ namespace Camera
 
 		// kThirdPerson: called after the third-person camera's own update, which only runs while time does
 		void OnThirdPersonUpdate(RE::ThirdPersonState* a_state);
+		void OnSubjectAnimated(RE::Actor* a_actor);  // after the player's animation update, to pose them before the scene's placed
 		void MatchMovementToView(RE::ThirdPersonState* a_state);
 		void TurnPlayerToView(float a_interval);
 		void RestoreMovement(Session& a_session);
@@ -196,6 +218,7 @@ namespace Camera
 		bool                        GetBodyPoints(Maths::BodyPoints& a_body) override;
 		bool                        FramesPart() override { return _current && !_current->framedPart.empty(); }
 		bool                        HasWeaponOut() override;
+		bool                        IsPoseEasing() override;
 		RE::NiMatrix3               Tilted(const RE::NiMatrix3& a_rotate) const;
 		std::optional<float>        GetFacing() override { return GetSubjectYaw(); }
 		std::optional<RE::NiPoint3> GetFocusPoint(FocusPoint a_point) override;
@@ -231,6 +254,8 @@ namespace Camera
 		void UpdateObstructions(float a_interval);  // kHideObstructions, once the camera's placed
 		void HoldHead();  // kHoldHeadStill, each update
 		void ReleaseHead(Session& a_session);
+		void ApplySubjectPose(float a_interval);  // each update, after the player's animation, and after the game's camera update
+		void RestoreSubjectPose(Session& a_session);
 		void ApplyNode(float a_interval = 0.0f);
 		void RevertNode();
 		void UpdatePresetHotkeys(bool a_allowed);
