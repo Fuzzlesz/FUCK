@@ -57,7 +57,8 @@ namespace
 		bool              cardHidden    = false;
 		bool              moreHUDHidden = false;
 
-		void Hold(RE::GFxMovieView* a_view)
+		// shown again once the next item's loaded, so it comes back with it. a spell has no item to wait for, as its 3D may be hidden still
+		void Hold(RE::GFxMovieView* a_view, bool a_magic)
 		{
 			if (a_view != view) {
 				view          = a_view;
@@ -66,7 +67,7 @@ namespace
 			}
 
 			const bool hide = !cardHiders.empty();
-			if (!view || (!hide && ((!cardHidden && !moreHUDHidden) || !IsItemLoaded())))
+			if (!view || (!hide && ((!cardHidden && !moreHUDHidden) || (!a_magic && !IsItemLoaded()))))
 				return;
 
 			const auto setVisible = [hide](RE::GFxValue& a_clip, bool& a_hidden) {
@@ -103,6 +104,50 @@ namespace
 	};
 	Cards cards;
 
+	// The magic menu loads a spell's 3D apart from the item load, when its list asks for it on a hover. That ask is let go while hidden,
+	// so nothing loads to show for a frame. Registered as the menu's made, which this passes through, taking the menu's own in its place
+	struct MagicAccept
+	{
+		using Processor = RE::FxDelegateHandler::CallbackProcessor;
+		using Callback  = RE::FxDelegateHandler::CallbackFn;
+
+		static inline Callback* original = nullptr;
+
+		static void UpdateItem3D(const RE::FxDelegateArgs& a_params)
+		{
+			if (!previewHiders.empty()) {
+				if (IsItemLoaded())
+					RE::Inventory3DManager::GetSingleton()->UnloadInventoryItem();
+				return;
+			}
+			if (original)
+				original(a_params);
+		}
+
+		struct Through : Processor
+		{
+			Processor* processor = nullptr;
+
+			void Process(const RE::GString& a_name, Callback* a_method) override
+			{
+				if (std::string_view(a_name.c_str()) == "UpdateItem3D") {
+					original = a_method;
+					a_method = UpdateItem3D;
+				}
+				processor->Process(a_name, a_method);
+			}
+		};
+
+		static void thunk(RE::MagicMenu* a_this, Processor* a_processor)
+		{
+			Through through;
+			through.processor = a_processor;
+			func(a_this, &through);
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+		static inline constexpr std::size_t            idx{ 0x01 };
+	};
+
 	// After the menu's own update, as it fades the card back in as the selection changes
 	template <class T>
 	struct AdvanceMovie
@@ -110,13 +155,18 @@ namespace
 		static void thunk(T* a_this, float a_interval, std::uint32_t a_currentTime)
 		{
 			func(a_this, a_interval, a_currentTime);
-			cards.Hold(a_this->uiMovie.get());
+			// a spell loaded before it was hidden
+			if constexpr (std::is_same_v<T, RE::MagicMenu>) {
+				if (!previewHiders.empty() && IsItemLoaded())
+					RE::Inventory3DManager::GetSingleton()->UnloadInventoryItem();
+			}
+			cards.Hold(a_this->uiMovie.get(), std::is_same_v<T, RE::MagicMenu>);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
 		static inline constexpr std::size_t            idx{ 0x05 };
 	};
 
-	void InstallCardHooks()
+	void InstallMenuHooks()
 	{
 		static bool installed = false;
 		if (std::exchange(installed, true))
@@ -126,7 +176,9 @@ namespace
 		stl::write_vfunc<RE::BarterMenu, AdvanceMovie<RE::BarterMenu>>();
 		stl::write_vfunc<RE::ContainerMenu, AdvanceMovie<RE::ContainerMenu>>();
 		stl::write_vfunc<RE::GiftMenu, AdvanceMovie<RE::GiftMenu>>();
-		logger::info("Installed item card hooks");
+		stl::write_vfunc<RE::MagicMenu, AdvanceMovie<RE::MagicMenu>>();
+		stl::write_vfunc<RE::MagicMenu, MagicAccept>();
+		logger::info("Installed item menu hooks");
 	}
 }
 
@@ -144,8 +196,8 @@ namespace ItemPreview
 					models->UnloadInventoryItem();
 			}
 		}
-		if (a_card)
-			InstallCardHooks();
+		if (a_preview || a_card)
+			InstallMenuHooks();
 
 		SetAsk(previewHiders, a_plugin, a_preview);
 		SetAsk(cardHiders, a_plugin, a_card);
