@@ -44,6 +44,7 @@ namespace
 	constexpr float SIDE_VIEW_MIN_REACH       =  3.0f;   // how far off the subject's axis a framed part must be before the camera orbits to its side
 	constexpr float FOCUS_HOLD                =  0.5f;   // zoomToFocus: seconds without zooming in before the next zoom picks its point afresh
 	constexpr float FOCUS_MIN_DEPTH           =  5.0f;   // zoomToFocus: how far ahead a point must be to head for it
+	constexpr float FOCUS_NEAR                =  0.25f;  // zoomToFocus: how near the aim a point must be, as a share of half the view's height, else the head's taken
 	constexpr float FOCUS_BLEND_SPEED         =  4.0f;
 	constexpr float TURN_SPEED_RATE           = 20.0f;   // turnCoast: about the last 50 ms of a drag sets the speed it carries
 	constexpr float TURN_COAST_TIME           =  0.05f;  // turnCoast: the carried speed's decay, so a coast is mostly gone in 150 ms
@@ -1106,6 +1107,14 @@ namespace Camera
 				best     = point;
 				bestMiss = miss;
 			}
+		}
+
+		// Aimed nowhere near them, e.g. the cursor over a menu's list beside them, the head rather than whichever part's least far off
+		const auto  worldCam = RE::Main::WorldRootCamera();
+		const float within   = worldCam ? FOCUS_NEAR * worldCam->GetRuntimeData2().viewFrustum.fTop : 0.0f;
+		if (best && within > 0.0f && bestMiss > within * within) {
+			if (const auto head = _host.GetFocusPoint(FocusPoint::kHead); head && (toView * (*head - a_translate)).y >= FOCUS_MIN_DEPTH)
+				best = FocusPoint::kHead;
 		}
 		return best;
 	}
