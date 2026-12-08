@@ -33,12 +33,14 @@ namespace Physics
 			return site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1);
 		}
 
-		// What FSMP reads to decide whether the game is paused, and the frame time it steps by, as the game had them
+		// What FSMP reads to decide whether the game is paused, and the frame time it steps by, as the game had them, when it's stepped in
+		// a paused session. And whether the player's weapon was sheathed, whenever a session shows them
 		struct Saved
 		{
-			std::uint32_t pauses     = 0;
-			bool          freezeTime = false;
-			float         delta      = 0.0f;
+			bool                unpaused   = false;
+			std::uint32_t       pauses     = 0;
+			bool                freezeTime = false;
+			float               delta      = 0.0f;
 			std::optional<bool> sheathed;
 		};
 		std::optional<Saved> g_saved;
@@ -52,21 +54,33 @@ namespace Physics
 			{
 				func(a_main);
 
-				auto ui    = RE::UI::GetSingleton();
-				auto timer = RE::BSTimer::GetSingleton();
-				if (!g_fsmpActive || !ui || !timer || !IsWanted(ui, a_main))
+				auto ui     = RE::UI::GetSingleton();
+				auto timer  = RE::BSTimer::GetSingleton();
+				auto camera = RE::PlayerCamera::GetSingleton();
+				if (!g_fsmpActive || !ui || !timer)
 					return;
 
-				auto& runtime      = a_main->GetRuntimeData();
-				g_saved            = Saved{ ui->numPausesGame, runtime.freezeTime, timer->delta };
-				ui->numPausesGame  = 0;
-				runtime.freezeTime = false;
-				// A paused game's frame time, so FSMP steps by the time that really passed
-				timer->delta = timer->realTimeDelta;
+				const bool paused = IsWanted(ui, a_main);
+				const bool shown  = camera && MANAGER(Camera)->IsSubject(RE::PlayerCharacter::GetSingleton());
+				if (!paused && !shown)
+					return;
+
+				g_saved = Saved{};
+				if (paused) {
+					auto& runtime       = a_main->GetRuntimeData();
+					g_saved->unpaused   = true;
+					g_saved->pauses     = ui->numPausesGame;
+					g_saved->freezeTime = runtime.freezeTime;
+					g_saved->delta      = timer->delta;
+					ui->numPausesGame   = 0;
+					runtime.freezeTime  = false;
+					// A paused game's frame time, so FSMP steps by the time that really passed
+					timer->delta = timer->realTimeDelta;
+				}
 
 				// FSMP caps how fast the player's skeleton turns while the weapon is sheathed, so a dragged subject swung round late
-				// and caught up after. Seen as drawn for its step, it follows the turn
-				if (auto camera = RE::PlayerCamera::GetSingleton())
+				// and caught up after, paused or not (Skyrim Souls). Seen as drawn for its step, it follows the turn
+				if (shown)
 					g_saved->sheathed = std::exchange(camera->GetRuntimeData2().isWeapSheathed, false);
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
@@ -81,11 +95,13 @@ namespace Physics
 				if (!g_saved)
 					return;
 
-				if (auto ui = RE::UI::GetSingleton())
-					ui->numPausesGame = g_saved->pauses;
-				if (auto timer = RE::BSTimer::GetSingleton())
-					timer->delta = g_saved->delta;
-				a_main->GetRuntimeData().freezeTime = g_saved->freezeTime;
+				if (g_saved->unpaused) {
+					if (auto ui = RE::UI::GetSingleton())
+						ui->numPausesGame = g_saved->pauses;
+					if (auto timer = RE::BSTimer::GetSingleton())
+						timer->delta = g_saved->delta;
+					a_main->GetRuntimeData().freezeTime = g_saved->freezeTime;
+				}
 				if (auto camera = RE::PlayerCamera::GetSingleton(); camera && g_saved->sheathed)
 					camera->GetRuntimeData2().isWeapSheathed = *g_saved->sheathed;
 				g_saved.reset();
