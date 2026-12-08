@@ -1248,8 +1248,7 @@ namespace FUCK::Host
 	static bool IsCameraSubject_Impl(RE::Actor* actor) { return MANAGER(Camera)->IsSubject(actor); }
 	static void SetItemPreviewHidden_Impl(const char* pluginName, bool preview, bool card)
 	{
-		const auto menus = ItemMenus::kItems | ItemMenus::kMagic;
-		ItemPreview::SetHidden(pluginName, preview ? menus : ItemMenus::kNone, card ? menus : ItemMenus::kNone);
+		ItemPreview::SetHidden(pluginName, preview ? ItemMenus::kAll : ItemMenus::kNone, card ? ItemMenus::kAll : ItemMenus::kNone);
 	}
 	static void SetAutoVanityBlockedBy_Impl(const char* pluginName, bool blocked) { FUCKMan::GetSingleton()->SetVanityBlockedBy(pluginName, blocked); }
 	static void SetHardPauseBy_Impl(const char* pluginName, bool paused) { FUCKMan::GetSingleton()->SetHardPauseBy(pluginName, paused); }

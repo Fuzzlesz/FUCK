@@ -26,12 +26,16 @@ namespace
 	Asks previewAsks;
 	Asks cardAsks;
 
-	// the item menu open, as a bench or the magic menu can be open over the inventory's own load
+	// a 3D hide let go of with nothing loaded, in these menus, so the card's held hidden with it till the next item's asked for (LoadItem,
+	// UpdateItem3D), as the two would come back together
+	ItemMenus awaiting = ItemMenus::kNone;
+
+	// the item menu open, as the magic menu can be open over the inventory's own load. none at a bench, whose 3D is its own
 	ItemMenus OpenMenu()
 	{
 		auto ui = RE::UI::GetSingleton();
 		if (ui && ui->IsMenuOpen(RE::CraftingMenu::MENU_NAME))
-			return ItemMenus::kCrafting;
+			return ItemMenus::kNone;
 		if (ui && ui->IsMenuOpen(RE::MagicMenu::MENU_NAME))
 			return ItemMenus::kMagic;
 		return ItemMenus::kItems;
@@ -56,7 +60,9 @@ namespace
 		static void thunk(RE::Inventory3DManager* a_this, RE::InventoryEntryData* a_entry)
 		{
 			auto object = a_entry ? a_entry->object : nullptr;  // Not GetObject(), which windows.h renames
-			if (!object || previewAsks.menus & OpenMenu()) {
+			awaiting    = ItemMenus::kNone;
+			// the item menus' own, as the magic menu loads its spells its own way (MagicAccept)
+			if (!object || previewAsks.menus & ItemMenus::kItems) {
 				a_this->UnloadInventoryItem();
 				return;
 			}
@@ -78,15 +84,15 @@ namespace
 	};
 
 	// SkyUI's card or the game's, and moreHUD's beside it. Hidden by their visibility, which the menus leave alone, and faded out too, so
-	// the next row highlighted fades it back in as it would. At a bench it's the item's description, leaving its requirements
+	// the next row highlighted fades it back in as it would
 	struct Cards
 	{
 		RE::GFxMovieView* view          = nullptr;
 		bool              cardHidden    = false;
 		bool              moreHUDHidden = false;
 
-		// shown again once the next item's loaded, so it comes back with it, unless its 3D is hidden still. spells and benches load theirs
-		// apart, so there's nothing to wait for
+		// shown again once the next item's loaded, so it comes back with it, unless its 3D is hidden still. a spell's loads apart, so
+		// there's nothing to wait for
 		void Hold(RE::GFxMovieView* a_view, ItemMenus a_menu)
 		{
 			if (a_view != view) {
@@ -95,7 +101,7 @@ namespace
 				moreHUDHidden = false;
 			}
 
-			const bool hide = cardAsks.menus & a_menu;
+			const bool hide = (cardAsks.menus & a_menu) || (awaiting & a_menu);
 			const bool wait = a_menu == ItemMenus::kItems && !(previewAsks.menus & a_menu);
 			if (!view || (!hide && ((!cardHidden && !moreHUDHidden) || (wait && !IsItemLoaded()))))
 				return;
@@ -116,15 +122,12 @@ namespace
 
 			RE::GFxValue card;
 			RE::GFxValue holder;
-			if (a_menu == ItemMenus::kCrafting) {
-				if (view->GetVariable(&card, "_root.Menu.ItemInfoHolder.ItemInfo") && card.IsDisplayObject())
-					setVisible(card, cardHidden);
-			} else if (view->GetVariable(&card, "_root.Menu_mc.itemCard") && card.IsDisplayObject() && card.GetMember("_parent", &holder) && holder.IsDisplayObject()) {
+			if (view->GetVariable(&card, "_root.Menu_mc.itemCard") && card.IsDisplayObject() && card.GetMember("_parent", &holder) && holder.IsDisplayObject()) {
 				setVisible(holder, cardHidden);
 			} else if (view->GetVariable(&card, "_root.Menu_mc.ItemCard_mc") && card.IsDisplayObject()) {
 				setVisible(card, cardHidden);
 			}
-			if (hide && a_menu != ItemMenus::kCrafting && card.IsDisplayObject()) {
+			if (hide && card.IsDisplayObject()) {
 				card.Invoke("FadeOutCard");
 				RE::GFxValue faded{ false };
 				view->SetVariable("_root.Menu_mc._bItemCardFadedIn", faded, RE::GFxMovie::SetVarType::kNormal);
@@ -148,6 +151,7 @@ namespace
 
 		static void UpdateItem3D(const RE::FxDelegateArgs& a_params)
 		{
+			awaiting &= static_cast<ItemMenus>(~static_cast<int>(ItemMenus::kMagic));
 			if (previewAsks.menus & ItemMenus::kMagic) {
 				UnloadItem();
 				return;
@@ -188,10 +192,8 @@ namespace
 		{
 			func(a_this, a_interval, a_currentTime);
 
-			constexpr auto menu = std::is_same_v<T, RE::MagicMenu>    ? ItemMenus::kMagic :
-			                      std::is_same_v<T, RE::CraftingMenu> ? ItemMenus::kCrafting :
-			                                                            ItemMenus::kItems;
-			// one loaded before it was hidden, or a bench's, which loads its own
+			constexpr auto menu = std::is_same_v<T, RE::MagicMenu> ? ItemMenus::kMagic : ItemMenus::kItems;
+			// one loaded before it was hidden
 			if (previewAsks.menus & menu)
 				UnloadItem();
 			cards.Hold(a_this->uiMovie.get(), menu);
@@ -211,7 +213,6 @@ namespace
 		stl::write_vfunc<RE::ContainerMenu, AdvanceMovie<RE::ContainerMenu>>();
 		stl::write_vfunc<RE::GiftMenu, AdvanceMovie<RE::GiftMenu>>();
 		stl::write_vfunc<RE::MagicMenu, AdvanceMovie<RE::MagicMenu>>();
-		stl::write_vfunc<RE::CraftingMenu, AdvanceMovie<RE::CraftingMenu>>();
 		stl::write_vfunc<RE::MagicMenu, MagicAccept>();
 		logger::info("Installed item menu hooks");
 	}
@@ -229,9 +230,13 @@ namespace ItemPreview
 		if (a_preview != ItemMenus::kNone || a_card != ItemMenus::kNone)
 			InstallMenuHooks();
 
+		const auto open      = OpenMenu();
+		const bool wasHidden = previewAsks.menus & open;
 		previewAsks.Set(a_plugin, a_preview);
 		cardAsks.Set(a_plugin, a_card);
-		if (previewAsks.menus & OpenMenu())
+		if (previewAsks.menus & open)
 			UnloadItem();
+		else if (wasHidden && !IsItemLoaded())
+			awaiting |= open;
 	}
 }
