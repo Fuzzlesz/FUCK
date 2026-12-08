@@ -1358,6 +1358,7 @@ namespace Camera
 		// each frame until it's given, as SmoothCam places the camera itself till then
 		UpdateSmoothCam();
 
+		TurnSubjectBack(a_interval);
 		HoldSubjectYaw();
 		HoldHead();
 		ApplySubjectPose(a_interval);
@@ -1441,21 +1442,6 @@ namespace Camera
 
 				// Only the client tick advances the ease. The game can also reapply the camera between ticks.
 				ease->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
-			}
-		}
-		if (auto& turn = session.turnBack; turn) {
-			constexpr float TURN_BACK_DURATION = 0.4f;
-			if (!turn->from)
-				turn->from = GetSubjectYaw();
-			if (!turn->from) {
-				turn.reset();
-			} else {
-				turn->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
-				const float progress = std::clamp(turn->elapsed / TURN_BACK_DURATION, 0.0f, 1.0f);
-				const float blend    = progress * progress * (3.0f - 2.0f * progress);
-				SetSubjectYaw(*turn->from + std::remainder(turn->to - *turn->from, 2.0f * std::numbers::pi_v<float>) * blend);
-				if (progress >= 1.0f)
-					turn.reset();
 			}
 		}
 		const auto composedAt = translate;
@@ -2158,6 +2144,38 @@ namespace Camera
 		auto root    = subject ? subject->Get3D(false) : nullptr;
 		if (root && std::abs(std::remainder(Maths::YawOf(root->local.rotate) - *_current->subjectYaw, 2.0f * std::numbers::pi_v<float>)) > 0.001f)
 			SetSubjectYaw(*_current->subjectYaw);
+	}
+
+	// Handed back, the subject eases to the resumed session's facing alongside its camera. Before HoldSubjectYaw, which would put them
+	// there at once, and before the camera's composed, so it's placed from where they face this frame. Turned at once where moves are
+	// instant (a dialogue camera's cut), and let go once anything else turns them, the player's controls included
+	void Manager::TurnSubjectBack(float a_interval)
+	{
+		auto& turn = _current->turnBack;
+		if (!turn)
+			return;
+
+		constexpr float TURN_BACK_DURATION = 0.4f;
+		const auto      now                = GetSubjectYaw();
+		if (!now || (turn->written && std::abs(std::remainder(*now - *turn->written, 2.0f * std::numbers::pi_v<float>)) > 0.001f)) {
+			turn.reset();
+			return;
+		}
+		if (_current->flags & FUCK::CameraSessionFlags::kInstantMoves) {
+			SetSubjectYaw(turn->to);
+			turn.reset();
+			return;
+		}
+		if (!turn->from)
+			turn->from = now;
+
+		turn->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
+		const float progress = std::clamp(turn->elapsed / TURN_BACK_DURATION, 0.0f, 1.0f);
+		const float blend    = progress * progress * (3.0f - 2.0f * progress);
+		SetSubjectYaw(*turn->from + std::remainder(turn->to - *turn->from, 2.0f * std::numbers::pi_v<float>) * blend);
+		turn->written = GetSubjectYaw();
+		if (progress >= 1.0f)
+			turn.reset();
 	}
 
 	void Manager::SetSubjectYaw(float a_yaw)

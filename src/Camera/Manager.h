@@ -80,6 +80,7 @@ namespace Camera
 		{
 			float                to = 0.0f;
 			std::optional<float> from;
+			std::optional<float> written;  // where it last turned them, so a turn by anything else lets it go
 			float                elapsed = 0.0f;
 		};
 		std::optional<TurnBack> turnBack;
@@ -273,6 +274,7 @@ namespace Camera
 		void SetSubjectYaw(float a_yaw);
 		RE::NiPoint3 HeldTranslate() const;
 		void HoldSubjectYaw();
+		void TurnSubjectBack(float a_interval);  // a handed-back session's turnBack, each update
 		void MoveSubject(const SubjectTransform& a_transform);
 		void SetUpStart(const FUCK::CameraSessionOptions& a_options);
 		void RememberCamera();
