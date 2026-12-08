@@ -662,7 +662,7 @@ namespace Camera
 
 		session.tilt = a_options.startTilt;
 
-		// The FOV it opens at, if the client gave one, which a remembered FOV still wins over
+		// The FOV it opens at, if the client gave one, which a remembered change to the FOV is made from
 		if (a_options.startFov > 0.0f)
 			session.core.SetStartFov(a_options.startFov);
 
@@ -673,7 +673,16 @@ namespace Camera
 			auto offset = *last;
 			if (!(session.flags & FUCK::CameraSessionFlags::kRememberFacing))
 				offset.facingYaw.reset();
+			if (offset.fovChange)
+				offset.fov = 0.0f;
+			// Into the client's framing area as it is now, which its layout or settings may have changed since
+			if (offset.framed && a_options.startFramed) {
+				offset.framingRect   = { a_options.framingRect.centreX, a_options.framingRect.centreY, a_options.framingRect.halfHeight };
+				offset.framingMargin = a_options.framingMargin;
+			}
 			ApplyOffsets(offset);
+			if (offset.fovChange)
+				session.core.SetFovChange(*offset.fovChange);
 			session.core.Settle();
 		} else if (a_options.startFramed) {
 			session.core.SetBodyFraming(true, a_options.framingRect, a_options.framingMargin);
@@ -688,9 +697,11 @@ namespace Camera
 
 		Preset preset;
 		if (CapturePreset(false, preset) && preset.offset) {
-			// An FOV left alone is kept as unchanged, so the next session opens at the game's FOV even if it has changed since
-			if (!_current->core.IsFovChanged())
-				preset.offset->fov = 0.0f;
+			// The FOV as a change from where the session began, so the next opens at its own starting FOV, changed as this one was. One
+			// left alone is kept as unchanged, so the next opens at its starting FOV, or the game's, even if either has changed since
+			preset.offset->fov = 0.0f;
+			if (_current->core.IsFovChanged())
+				preset.offset->fovChange = _current->core.GetFovChange();
 
 			// The camera only, so the subject faces however the session starts them (kFaceCamera, or as they stand), unless their facing's kept too
 			if (!(_current->flags & FUCK::CameraSessionFlags::kRememberFacing))
@@ -1060,6 +1071,104 @@ namespace Camera
 			session.core.Reframe(true);
 		}
 		return true;
+	}
+
+	// Where the camera's heading, as a save mid-ease keeps (CapturePreset), and the facing from facing the base camera, as kFaceCamera turns
+	// them, so it holds wherever the base is and whatever the offsets. Written only as far as the client's struct reaches
+	bool Manager::GetView(const FUCK::ICameraClient* a_client, FUCK::CameraView* a_view)
+	{
+		if (!a_view || a_view->size == 0 || !IsActive(a_client) || !IsOffsetBase(_current->base))
+			return false;
+
+		auto&            core    = _current->core;
+		const auto       targets = core.GetTargetOffsets();
+		FUCK::CameraView view;
+		view.offsets.translate = targets.translate;
+		view.offsets.orbit     = targets.orbit;
+		view.offsets.pitch     = targets.pitch;
+		view.offsets.roll      = targets.roll;
+		view.fovChange         = core.GetFovChange();
+		view.framed            = core.GetBodyFraming(view.framingRect, view.framingMargin);
+
+		RE::NiPoint3  baseTranslate;
+		RE::NiMatrix3 baseRotate;
+		if (const auto yaw = GetSubjectYaw(); yaw && GetBasePose(baseTranslate, baseRotate)) {
+			view.hasFacing = true;
+			view.facing    = std::remainder(*yaw - Maths::YawOf(baseRotate) - std::numbers::pi_v<float>, 2.0f * std::numbers::pi_v<float>);
+		}
+
+		const auto size = std::min<std::size_t>(a_view->size, sizeof(view));
+		view.size       = a_view->size;
+		std::memcpy(a_view, &view, size);
+		return true;
+	}
+
+	// Framing first, as changing it eases out the offsets (ApplyOffsets)
+	bool Manager::SetView(FUCK::ICameraClient* a_client, const FUCK::CameraView* a_view, bool a_eased)
+	{
+		if (!a_view || a_view->size == 0 || !IsActive(a_client) || !IsOffsetBase(_current->base))
+			return false;
+
+		FUCK::CameraView view;
+		std::memcpy(&view, a_view, std::min<std::size_t>(a_view->size, sizeof(view)));
+
+		auto& core = _current->core;
+		core.SetBodyFraming(view.framed, view.framingRect, view.framingMargin);
+
+		Offsets targets;
+		targets.translate = view.offsets.translate;
+		targets.orbit     = view.offsets.orbit;
+		targets.pitch     = view.offsets.pitch;
+		targets.roll      = view.offsets.roll;
+		core.SetTargetOffsets(targets);
+		core.SetFovChange(view.fovChange);
+
+		if (view.hasFacing)
+			SetSubjectYaw(a_client, view.facing, a_eased);
+		if (a_eased)
+			LandIfInstant();
+		else
+			core.Land();
+		return true;
+	}
+
+	// Eased as a handed-back session turns them back, at once where moves are instant, and let go if anything else turns them meanwhile
+	bool Manager::SetSubjectYaw(FUCK::ICameraClient* a_client, float a_yaw, bool a_eased)
+	{
+		if (!IsActive(a_client) || !IsOffsetBase(_current->base) || !GetSubject())
+			return false;
+
+		RE::NiPoint3  baseTranslate;
+		RE::NiMatrix3 baseRotate;
+		if (!GetBasePose(baseTranslate, baseRotate))
+			return false;
+
+		const float yaw = Maths::YawOf(baseRotate) + std::numbers::pi_v<float> + a_yaw;
+		if (a_eased) {
+			_current->turnBack = Session::TurnBack{ yaw };
+		} else {
+			_current->turnBack.reset();
+			SetSubjectYaw(yaw);
+		}
+		return true;
+	}
+
+	// Forgotten in each session open in the context, which still keeps its own camera as it ends, else straight from its file
+	void Manager::ForgetCamera(std::string_view a_context)
+	{
+		bool open = false;
+		for (auto& session : _sessions) {
+			if (session->context == a_context && session->presets.IsOpen()) {
+				session->presets.ForgetLast();
+				open = true;
+			}
+		}
+		if (open)
+			return;
+
+		Presets presets;
+		presets.Open(a_context, false);
+		presets.ForgetLast();
 	}
 
 	bool Manager::IsSubject(const RE::Actor* a_actor) const

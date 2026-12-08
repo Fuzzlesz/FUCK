@@ -305,6 +305,15 @@ namespace Camera
 		WriteList();
 	}
 
+	void Presets::ForgetLast()
+	{
+		if (_isFree || _listFile.empty() || !_last)
+			return;
+
+		_last.reset();
+		WriteList();
+	}
+
 	std::string Presets::MakeUniqueName(std::string_view a_base) const
 	{
 		for (int i = 1;; ++i) {

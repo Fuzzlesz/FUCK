@@ -27,6 +27,7 @@ namespace Camera
 		float                framingMargin = 1.0f;
 
 		std::optional<float> facingYaw;  // the subject's heading minus the base camera's, so it holds wherever the base camera is
+		std::optional<float> fovChange;  // the last camera only: its FOV as a change from where its session began, which wins over fov
 	};
 
 	// A world pose, plus the subject's transform when saved with it
@@ -88,6 +89,7 @@ namespace Camera
 		// Still only: the camera as a kRememberCamera session left it, kept beside the presets
 		const std::optional<OffsetPreset>& GetLast() const { return _last; }
 		void                               StoreLast(const OffsetPreset& a_last);
+		void                               ForgetLast();
 
 	private:
 		void        Load();

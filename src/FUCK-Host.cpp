@@ -1509,15 +1509,22 @@ namespace FUCK::Host
 	// Version 11
 	// ==================================================
 	static bool SetCameraSubjectPose_Impl(ICameraClient* client, const CameraSubjectPose* pose) { return MANAGER(Camera)->SetSubjectPose(client, pose); }
-
-	static bool TreeNodeWithTrailing_Impl(const char* label, float trailingWidth, int flags) { return ImGui::TreeNodeIcon(label, flags, trailingWidth); }
-	static bool SmallButton_Impl(const char* label) { return ImGui::SmallOutlineButton(label); }
+	static bool GetCameraView_Impl(ICameraClient* client, CameraView* view) { return MANAGER(Camera)->GetView(client, view); }
+	static bool SetCameraView_Impl(ICameraClient* client, const CameraView* view, bool eased) { return MANAGER(Camera)->SetView(client, view, eased); }
+	static bool SetCameraSubjectYaw_Impl(ICameraClient* client, float yaw, bool eased) { return MANAGER(Camera)->SetSubjectYaw(client, yaw, eased); }
+	static void ForgetRememberedCamera_Impl(const char* context)
+	{
+		if (context)
+			MANAGER(Camera)->ForgetCamera(context);
+	}
 
 	static void SetItemDisplayHiddenIn_Impl(const char* pluginName, int preview, int card)
 	{
 		ItemPreview::SetHidden(pluginName, static_cast<ItemMenus>(preview & static_cast<int>(ItemMenus::kAll)), static_cast<ItemMenus>(card & static_cast<int>(ItemMenus::kAll)));
 	}
 
+	static bool TreeNodeWithTrailing_Impl(const char* label, float trailingWidth, int flags) { return ImGui::TreeNodeIcon(label, flags, trailingWidth); }
+	static bool SmallButton_Impl(const char* label) { return ImGui::SmallOutlineButton(label); }
 	static bool CheckboxGrid_Impl(const char* id, const char* title, const char* const* columns, int columnCount, const char* const* rows, int rowCount, bool* values, const char* const* tooltips)
 	{
 		return ImGui::CheckboxGrid(id, title, columns, columnCount, rows, rowCount, values, tooltips);
@@ -1915,9 +1922,13 @@ namespace FUCK::Host
 
 			// Version 11
 			.SetCameraSubjectPose      = SetCameraSubjectPose_Impl,
+			.GetCameraView             = GetCameraView_Impl,
+			.SetCameraView             = SetCameraView_Impl,
+			.SetCameraSubjectYaw       = SetCameraSubjectYaw_Impl,
+			.ForgetRememberedCamera    = ForgetRememberedCamera_Impl,
+			.SetItemDisplayHiddenIn    = SetItemDisplayHiddenIn_Impl,
 			.TreeNodeWithTrailing      = TreeNodeWithTrailing_Impl,
 			.SmallButton               = SmallButton_Impl,
-			.SetItemDisplayHiddenIn    = SetItemDisplayHiddenIn_Impl,
 			.CheckboxGrid              = CheckboxGrid_Impl
 		};
 		return &api;

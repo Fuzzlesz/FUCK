@@ -163,6 +163,10 @@ namespace Camera
 		void SetFramingKeepsView(FUCK::ICameraClient* a_client, bool a_keep);
 		bool IsSubject(const RE::Actor* a_actor) const;  // the active session's subject, or framed beside them
 		bool FaceSubject(FUCK::ICameraClient* a_client, bool a_afresh);
+		bool GetView(const FUCK::ICameraClient* a_client, FUCK::CameraView* a_view);
+		bool SetView(FUCK::ICameraClient* a_client, const FUCK::CameraView* a_view, bool a_eased);
+		bool SetSubjectYaw(FUCK::ICameraClient* a_client, float a_yaw, bool a_eased);
+		void ForgetCamera(std::string_view a_context);  // what kRememberCamera kept in a context
 		bool IsBodyFramed(const FUCK::ICameraClient* a_client) const;
 
 		// Offset bases only

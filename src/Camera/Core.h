@@ -179,6 +179,8 @@ namespace Camera
 		bool HasAnyCamera() const { return IsModified() || _framingBlend > 0.001f; }
 		bool IsModified(bool a_userChangesOnly = false) const;
 		bool IsFovChanged() const { return std::abs(_targetFovOffset - _startFovOffset) > 0.01f; }  // the player has changed the FOV from where the session began
+		float GetFovChange() const { return _targetFovOffset - _startFovOffset; }                   // and by how much
+		void  SetFovChange(float a_change) { _targetFovOffset = _startFovOffset + a_change; }
 
 		static bool  GetCurrentFov(float& a_horizontal, float& a_vertical);
 		static float GetScreenFov();  // worldFOV with the game's modifier, the FOV on screen
