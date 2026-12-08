@@ -2,6 +2,7 @@
 
 #include "FUCK-Man.h"
 #include "ImGui/Widgets.h"
+#include "API/IconsFontAwesome6.h"
 #include "Camera/Effects.h"
 #include "System/Input.h"
 #include "System/InputMap.h"
@@ -2677,8 +2678,29 @@ namespace Camera
 
 			ImVec2 tabRowPos   = FUCK::GetCursorPos();
 			float  tabRowWidth = FUCK::GetContentRegionAvail().x;
+			float  tabRowTop   = FUCK::GetCursorScreenPos().y;
 
-			if (FUCK::BeginTabBar("FUCKCameraSettingsTabs", 0)) {
+			// A small reset at the tab row's far end, which the bar keeps room for, resting on the bar's line as the tabs do. Drawn before
+			// the bar, by its size and the line as last drawn, so the cursor's only ever put back after it, never on past what's drawn
+			static ImVec2 s_resetSize{};
+			static float  s_barLine     = 0.0f;  // below the row's top
+			bool          resetPressed  = false;
+			float         resetTrailing = 0.0f;
+			if (_config.HasCustomSpeeds()) {
+				if (s_resetSize.x <= 0.0f) {
+					s_resetSize = ImVec2(FUCK::GetFrameHeight(), FUCK::GetFrameHeight());
+				}
+				FUCK::SetCursorPos(ImVec2(std::floor(tabRowPos.x + tabRowWidth - s_resetSize.x), std::floor(tabRowPos.y + std::max(0.0f, s_barLine - s_resetSize.y))));
+				FUCK::PushID("FUCKCameraSpeedsReset");
+				resetPressed = FUCK::SmallButton(ICON_FA_ROTATE_LEFT);
+				FUCK::PopID();
+				s_resetSize = FUCK::GetItemRectSize();
+				FUCK::SetTooltip("$FUCK_Settings_Reset"_T);
+				resetTrailing = s_resetSize.x;
+				FUCK::SetCursorPos(tabRowPos);
+			}
+
+			if (FUCK::BeginTabBarWithTrailing("FUCKCameraSettingsTabs", resetTrailing, 0)) {
 				// Keyboard & Mouse Tab
 				if (!isGamepad) {
 					if (FUCK::BeginTabItem("$FUCK_Camera_TabKBM"_T, flagsKBM)) {
@@ -2695,8 +2717,10 @@ namespace Camera
 					}
 				}
 
-				// Gamepad Tab
-				if (FUCK::BeginTabItem("$FUCK_Camera_TabGP"_T, flagsGP)) {
+				// Gamepad Tab. The bar's line is under it, open or not
+				const bool gamepadOpen = FUCK::BeginTabItem("$FUCK_Camera_TabGP"_T, flagsGP);
+				s_barLine              = FUCK::GetItemRectMax().y - tabRowTop;
+				if (gamepadOpen) {
 					FUCK::PushID("GP");
 					FUCK::Dummy(ImVec2(0.0f, FUCK::Scale(4.0f)));
 
@@ -2714,31 +2738,15 @@ namespace Camera
 				FUCK::EndTabBar();
 			}
 
-			if (_config.HasCustomSpeeds()) {
-				static float s_resetWidth = 0.0f;
-
-				ImVec2 afterTabs  = FUCK::GetCursorPos();
-				float  resetWidth = s_resetWidth > 0.0f ? s_resetWidth : FUCK::CalcTextSize("$FUCK_Settings_Reset"_T).x + FUCK::GetStyleVarVec(ImGuiStyleVar_FramePadding).x * 2.0f;
-
-				FUCK::SetCursorPos(ImVec2(tabRowPos.x + tabRowWidth - resetWidth - FUCK::Scale(30.0f), tabRowPos.y - FUCK::Scale(3.0f)));
-
-				FUCK::PushID("FUCKCameraSpeedsReset");
-				bool resetPressed = FUCK::Button("$FUCK_Settings_Reset"_T);
-				FUCK::PopID();
-				s_resetWidth = FUCK::GetItemRectSize().x;
-
-				if (resetPressed) {
-					// Only the speeds, as the toggles sit outside the tabs
-					const Config kept   = _config;
-					_config             = def;
-					_config.cinematic   = kept.cinematic;
-					_config.invertTilt  = kept.invertTilt;
-					_config.invertTurn  = kept.invertTurn;
-					_config.invertOrbit = kept.invertOrbit;
-					changed             = true;
-				}
-
-				FUCK::SetCursorPos(afterTabs);
+			if (resetPressed) {
+				// Only the speeds, as the toggles sit outside the tabs
+				const Config kept   = _config;
+				_config             = def;
+				_config.cinematic   = kept.cinematic;
+				_config.invertTilt  = kept.invertTilt;
+				_config.invertTurn  = kept.invertTurn;
+				_config.invertOrbit = kept.invertOrbit;
+				changed             = true;
 			}
 
 			FUCK::TreePop();
