@@ -220,6 +220,113 @@ namespace ImGui
 		return selected;
 	}
 
+	// Rows of CheckBox()'s boxes under a header naming their columns, the rows indented under it. The last column sits where a lone
+	// far-aligned box does, so it lines up with those above and below, and the rest step left of it. Each box is clicked on its own, its
+	// row lit as a CheckBox()'s is
+	bool CheckboxGrid(const char* id, const char* title, const char* const* columns, int columnCount, const char* const* rows, int rowCount, bool* a_values, const char* const* a_tooltips)
+	{
+		ImGuiWindow* window = GetCurrentWindow();
+		if (window->SkipItems || !columns || !rows || !a_values || columnCount <= 0 || rowCount <= 0)
+			return false;
+
+		ImGuiContext& g          = *GImGui;
+		auto&         style      = Styles::GetSingleton()->user;
+		auto          icon       = MANAGER(IconFont)->GetCheckbox();
+		auto          iconFilled = MANAGER(IconFont)->GetCheckboxFilled();
+
+		// sized as CheckBox() sizes its box and row
+		float scale         = GetDynamicWidgetScale();
+		float userIconScale = FUCKMan::GetSingleton()->IsIgnoringUserScale() ? 1.0f : style.iconScale;
+		float iconH         = std::round(36.0f * scale * userIconScale);
+		float iconW         = iconH * (icon->imageSize.y > 0.0f ? (icon->imageSize.x / icon->imageSize.y) : 1.0f);
+		float rowH          = std::max({ GetFrameHeight(), GetFontSize() + 14.0f * scale, iconH });
+		float textH         = GetTextLineHeight();
+
+		ImFont* labelFont = GetLabelFont();
+
+		// each column as wide as the widest of the box and the names, with a gap
+		float columnW = iconW;
+		for (int c = 0; c < columnCount; ++c)
+			columnW = std::max(columnW, columns[c] ? CalcTextSize(columns[c], nullptr, true).x : 0.0f);
+		columnW += 24.0f * scale;
+
+		// the right pane split as AlignedWidgetLayout splits it, from where the region starts, the last column centred in it
+		const float startX      = GetCursorPosX();
+		const float fullAvailX  = GetContentRegionAvail().x;
+		const float regionStart = window->WorkRect.Min.x - window->Pos.x + window->Scroll.x;
+		const float regionWidth = (startX + fullAvailX) - regionStart;
+		const float paneStart   = regionStart + (regionWidth * style.widgetSplit) + g.Style.ItemInnerSpacing.x;
+		const float paneEnd     = startX + fullAvailX;
+		const float lastMiddle  = paneStart + (paneEnd - paneStart) * 0.5f;
+		const auto  middleOf    = [&](int a_column, float a_rowScreenX) {
+			return std::floor(a_rowScreenX + (lastMiddle - (columnCount - 1 - a_column) * columnW) - startX);
+		};
+
+		PushID(id);
+
+		// the header, a row's height, with a faint band behind the title over the rows' labels and each column's name over its boxes, in
+		// the regular face as a tree node's label is. the band starts short of the row, so the title lines up with the labels around it
+		constexpr float HEADER_ALPHA = 0.06f;  // of the text colour, as a lit row's band at its middle
+		AddRowSpacing();
+		const ImVec2 head = window->DC.CursorPos;
+		ItemSize(ImVec2(fullAvailX, rowH));
+		const ImRect band({ head.x - g.Style.CellPadding.x, head.y }, { head.x + fullAvailX, head.y + rowH });
+		window->DrawList->AddRectFilled(band.Min, band.Max, GetColorU32(ImGuiCol_Text, HEADER_ALPHA), GetFrameRounding());
+		const float headY   = std::floor(head.y + (rowH - textH) * style.labelAlign.y);
+		const ImU32 headCol = GetColorU32(ImGuiCol_Text);
+		if (title)
+			window->DrawList->AddText({ head.x, headY }, headCol, title, FindRenderedTextEnd(title));
+		for (int c = 0; c < columnCount; ++c) {
+			if (columns[c])
+				window->DrawList->AddText({ std::floor(middleOf(c, head.x) - CalcTextSize(columns[c], nullptr, true).x * 0.5f), headY }, headCol, columns[c], FindRenderedTextEnd(columns[c]));
+		}
+
+		bool changed = false;
+		for (int r = 0; r < rowCount; ++r) {
+			AddRowSpacing();
+			const ImVec2 at = window->DC.CursorPos;
+			const ImRect row(at, { at.x + fullAvailX, at.y + rowH });
+			const float  labelX = at.x + g.Style.IndentSpacing;
+			ItemSize(row);
+
+			const bool lit = IsRowLit(row);
+			if (lit)
+				DrawRowHighlight(row);
+			if (rows[r]) {
+				const float labelY = std::floor(at.y + std::max(0.0f, (rowH - textH) * style.labelAlign.y));
+				window->DrawList->AddText(labelFont, GetFontSize(), { labelX, labelY }, GetLabelColour(lit), rows[r], FindRenderedTextEnd(rows[r]));
+			}
+
+			for (int c = 0; c < columnCount; ++c) {
+				bool&         value  = a_values[r * columnCount + c];
+				const float   middle = middleOf(c, at.x);
+				const ImRect  cell({ middle - columnW * 0.5f, row.Min.y }, { middle + columnW * 0.5f, row.Max.y });
+				const ImGuiID cellId = window->GetID(r * columnCount + c);
+				if (!ItemAdd(cell, cellId))
+					continue;
+
+				bool hovered, held;
+				if (ButtonBehavior(cell, cellId, &hovered, &held)) {
+					value   = !value;
+					changed = true;
+					PlayAudio(Audio::kFocus);
+				}
+
+				// at full brightness, ticked or not, as CheckBox() draws it
+				const ImVec4 tint = GetHighlightTint(value, true, false);
+				void*        tex  = value ? iconFilled->srView.Get() : icon->srView.Get();
+				const ImVec2 drawPos(std::floor(middle - iconW * 0.5f), std::floor(row.Min.y + (rowH - iconH) * 0.5f));
+				window->DrawList->AddImage((ImTextureID)tex, drawPos, drawPos + ImVec2(iconW, iconH), ImVec2(0, 0), ImVec2(1, 1), ColorConvertFloat4ToU32(tint));
+
+				if (a_tooltips && a_tooltips[c])
+					SetTooltipEx(a_tooltips[c]);
+			}
+		}
+
+		PopID();
+		return changed;
+	}
+
 	bool ToggleButton(const char* label, bool* v, bool alignFar, bool labelLeft)
 	{
 		bool        pressed = false;

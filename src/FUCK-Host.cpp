@@ -1518,6 +1518,11 @@ namespace FUCK::Host
 		ItemPreview::SetHidden(pluginName, static_cast<ItemMenus>(preview & static_cast<int>(ItemMenus::kAll)), static_cast<ItemMenus>(card & static_cast<int>(ItemMenus::kAll)));
 	}
 
+	static bool CheckboxGrid_Impl(const char* id, const char* title, const char* const* columns, int columnCount, const char* const* rows, int rowCount, bool* values, const char* const* tooltips)
+	{
+		return ImGui::CheckboxGrid(id, title, columns, columnCount, rows, rowCount, values, tooltips);
+	}
+
 	// ==================================================
 	// CreateInterface
 	// ==================================================
@@ -1912,7 +1917,8 @@ namespace FUCK::Host
 			.SetCameraSubjectPose      = SetCameraSubjectPose_Impl,
 			.TreeNodeWithTrailing      = TreeNodeWithTrailing_Impl,
 			.SmallButton               = SmallButton_Impl,
-			.SetItemDisplayHiddenIn    = SetItemDisplayHiddenIn_Impl
+			.SetItemDisplayHiddenIn    = SetItemDisplayHiddenIn_Impl,
+			.CheckboxGrid              = CheckboxGrid_Impl
 		};
 		return &api;
 	}
