@@ -1246,7 +1246,11 @@ namespace FUCK::Host
 	static void ClearObstructions_Impl(const char* pluginName) { Obstructions::Restore(Obstructions::OwnerOf(pluginName)); }
 	static bool SetCameraSubject_Impl(ICameraClient* client, RE::Actor* subject, RE::Actor* alsoFramed) { return MANAGER(Camera)->SetSubject(client, subject, alsoFramed); }
 	static bool IsCameraSubject_Impl(RE::Actor* actor) { return MANAGER(Camera)->IsSubject(actor); }
-	static void SetItemPreviewHidden_Impl(const char* pluginName, bool preview, bool card) { ItemPreview::SetHidden(pluginName, preview, card); }
+	static void SetItemPreviewHidden_Impl(const char* pluginName, bool preview, bool card)
+	{
+		const auto menus = ItemMenus::kItems | ItemMenus::kMagic;
+		ItemPreview::SetHidden(pluginName, preview ? menus : ItemMenus::kNone, card ? menus : ItemMenus::kNone);
+	}
 	static void SetAutoVanityBlockedBy_Impl(const char* pluginName, bool blocked) { FUCKMan::GetSingleton()->SetVanityBlockedBy(pluginName, blocked); }
 	static void SetHardPauseBy_Impl(const char* pluginName, bool paused) { FUCKMan::GetSingleton()->SetHardPauseBy(pluginName, paused); }
 	static void SetSoftPauseBy_Impl(const char* pluginName, bool paused) { FUCKMan::GetSingleton()->SetSoftPauseBy(pluginName, paused); }
@@ -1508,6 +1512,11 @@ namespace FUCK::Host
 
 	static bool TreeNodeWithTrailing_Impl(const char* label, float trailingWidth, int flags) { return ImGui::TreeNodeIcon(label, flags, trailingWidth); }
 	static bool SmallButton_Impl(const char* label) { return ImGui::SmallOutlineButton(label); }
+
+	static void SetItemDisplayHiddenIn_Impl(const char* pluginName, int preview, int card)
+	{
+		ItemPreview::SetHidden(pluginName, static_cast<ItemMenus>(preview & static_cast<int>(ItemMenus::kAll)), static_cast<ItemMenus>(card & static_cast<int>(ItemMenus::kAll)));
+	}
 
 	// ==================================================
 	// CreateInterface
@@ -1901,9 +1910,9 @@ namespace FUCK::Host
 
 			// Version 11
 			.SetCameraSubjectPose      = SetCameraSubjectPose_Impl,
-
 			.TreeNodeWithTrailing      = TreeNodeWithTrailing_Impl,
-			.SmallButton               = SmallButton_Impl
+			.SmallButton               = SmallButton_Impl,
+			.SetItemDisplayHiddenIn    = SetItemDisplayHiddenIn_Impl
 		};
 		return &api;
 	}
