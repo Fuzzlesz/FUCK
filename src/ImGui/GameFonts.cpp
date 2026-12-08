@@ -480,47 +480,79 @@ namespace GameFonts
 				hmtx.S16(bearings[g + 1]);
 			}
 
-			// A format 4 table with one segment per character, then the closing segment TrueType requires
+			// Runs of characters whose glyphs follow on from each other, as a font with every CJK character has tens of thousands of
+			// characters, more than a table can list one by one. A SWF lists its characters in order, so most runs are long
 			std::map<std::uint16_t, std::uint16_t> glyphOf;
 			for (std::size_t i = 0; i < a_font.codes.size(); ++i) {
 				if (a_font.codes[i] != 0xFFFF)
 					glyphOf.emplace(a_font.codes[i], static_cast<std::uint16_t>(i + 1));
 			}
-			const std::uint32_t segments = static_cast<std::uint32_t>(glyphOf.size() + 1);
-			std::uint32_t       range    = 1;
-			std::uint32_t       selector = 0;
-			while (range * 2 <= segments) {
-				range *= 2;
-				++selector;
+			struct Run
+			{
+				std::uint16_t first;
+				std::uint16_t last;
+				std::uint16_t glyph;  // The first's
+			};
+			std::vector<Run> runs;
+			for (const auto& [code, glyph] : glyphOf) {
+				if (!runs.empty() && code == runs.back().last + 1 && glyph == runs.back().glyph + (code - runs.back().first))
+					runs.back().last = code;
+				else
+					runs.push_back({ code, code, glyph });
 			}
 
+			// A format 4 table, one segment a run and the closing segment TrueType requires, which counts and measures itself in 16 bits.
+			// Format 12 if it won't fit, which counts in 32
+			const std::uint32_t segments = static_cast<std::uint32_t>(runs.size() + 1);
+			const bool          wide     = 16 + segments * 8 > 0xFFFF;
+
 			Writer subtable;
-			subtable.U16(4);
-			subtable.U16(0);  // The length, filled in below
-			subtable.U16(0);
-			subtable.U16(segments * 2);
-			subtable.U16(range * 2);
-			subtable.U16(selector);
-			subtable.U16(segments * 2 - range * 2);
-			for (const auto& [code, glyph] : glyphOf)
-				subtable.U16(code);
-			subtable.U16(0xFFFF);
-			subtable.U16(0);
-			for (const auto& [code, glyph] : glyphOf)
-				subtable.U16(code);
-			subtable.U16(0xFFFF);
-			for (const auto& [code, glyph] : glyphOf)
-				subtable.U16((glyph - code) & 0xFFFF);
-			subtable.U16(1);
-			subtable.Zeros(segments * 2);
-			subtable.bytes[2] = static_cast<std::uint8_t>(subtable.bytes.size() >> 8);
-			subtable.bytes[3] = static_cast<std::uint8_t>(subtable.bytes.size());
+			if (wide) {
+				subtable.U16(12);
+				subtable.U16(0);
+				subtable.U32(16 + static_cast<std::uint32_t>(runs.size()) * 12);
+				subtable.U32(0);
+				subtable.U32(static_cast<std::uint32_t>(runs.size()));
+				for (const auto& run : runs) {
+					subtable.U32(run.first);
+					subtable.U32(run.last);
+					subtable.U32(run.glyph);
+				}
+			} else {
+				std::uint32_t range    = 1;
+				std::uint32_t selector = 0;
+				while (range * 2 <= segments) {
+					range *= 2;
+					++selector;
+				}
+
+				subtable.U16(4);
+				subtable.U16(0);  // The length, filled in below
+				subtable.U16(0);
+				subtable.U16(segments * 2);
+				subtable.U16(range * 2);
+				subtable.U16(selector);
+				subtable.U16(segments * 2 - range * 2);
+				for (const auto& run : runs)
+					subtable.U16(run.last);
+				subtable.U16(0xFFFF);
+				subtable.U16(0);
+				for (const auto& run : runs)
+					subtable.U16(run.first);
+				subtable.U16(0xFFFF);
+				for (const auto& run : runs)
+					subtable.U16((run.glyph - run.first) & 0xFFFF);
+				subtable.U16(1);
+				subtable.Zeros(segments * 2);
+				subtable.bytes[2] = static_cast<std::uint8_t>(subtable.bytes.size() >> 8);
+				subtable.bytes[3] = static_cast<std::uint8_t>(subtable.bytes.size());
+			}
 
 			auto& cmap = tables["cmap"];
 			cmap.U16(0);
 			cmap.U16(1);
 			cmap.U16(3);
-			cmap.U16(1);
+			cmap.U16(wide ? 10 : 1);
 			cmap.U32(12);
 			cmap.Append(subtable.bytes);
 
