@@ -1506,6 +1506,9 @@ namespace FUCK::Host
 	// ==================================================
 	static bool SetCameraSubjectPose_Impl(ICameraClient* client, const CameraSubjectPose* pose) { return MANAGER(Camera)->SetSubjectPose(client, pose); }
 
+	static bool TreeNodeWithTrailing_Impl(const char* label, float trailingWidth, int flags) { return ImGui::TreeNodeIcon(label, flags, trailingWidth); }
+	static bool SmallButton_Impl(const char* label) { return ImGui::SmallOutlineButton(label); }
+
 	// ==================================================
 	// CreateInterface
 	// ==================================================
@@ -1897,7 +1900,10 @@ namespace FUCK::Host
 			.ForEachFavourite          = ForEachFavourite_Impl,
 
 			// Version 11
-			.SetCameraSubjectPose      = SetCameraSubjectPose_Impl
+			.SetCameraSubjectPose      = SetCameraSubjectPose_Impl,
+
+			.TreeNodeWithTrailing      = TreeNodeWithTrailing_Impl,
+			.SmallButton               = SmallButton_Impl
 		};
 		return &api;
 	}

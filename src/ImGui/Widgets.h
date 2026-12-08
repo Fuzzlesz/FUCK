@@ -211,9 +211,12 @@ namespace ImGui
 	bool BeginTabBarWithTrailing(const char* str_id, float a_trailingWidth, ImGuiTabBarFlags flags = 0);
 	bool BeginTabItemEx(const char* label, ImGuiTabItemFlags flags = 0);
 	bool OutlineButton(const char* label, bool* wasFocused = nullptr, bool selected = false, float minTextWidth = 0.0f);
+	// OutlineButton() as tall as a tree node's row, to sit on one, e.g. after TreeNodeIcon() with room kept for it
+	bool SmallOutlineButton(const char* label);
 	// a_rightReserve keeps room at the row's right end, e.g. for a count, which a long label is cut short with "..." to clear
 	bool CollapsingHeaderIcon(const char* label, int flags = 0, float a_rightReserve = 0.0f, bool a_addRowSpacing = true);
-	bool TreeNodeIcon(const char* label, int flags = 0);
+	// a_trailingWidth keeps room at the row's right end for an item of your own, which SameLine() then puts there
+	bool TreeNodeIcon(const char* label, int flags = 0, float a_trailingWidth = 0.0f);
 
 	// Helpers
 	std::tuple<bool, bool, bool> CenteredTextWithArrows(const char* label, std::string_view centerText);

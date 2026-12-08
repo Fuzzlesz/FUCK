@@ -169,7 +169,7 @@ namespace ImGui
 		return is_open && !is_leaf;
 	}
 
-	bool TreeNodeIcon(const char* label, int flags)
+	bool TreeNodeIcon(const char* label, int flags, float a_trailingWidth)
 	{
 		ImGuiWindow* window = GetCurrentWindow();
 		ImGuiID      id     = window->GetID(label);
@@ -189,7 +189,10 @@ namespace ImGui
 		float frameHeight = CalcTextSize(label).y + padY * 2.0f;
 
 		ImVec2 pos = window->DC.CursorPos;
-		ImRect bb(pos, pos + ImVec2(GetContentRegionAvail().x, frameHeight));
+		float  width = GetContentRegionAvail().x;
+		if (a_trailingWidth > 0.0f)
+			width = std::max(0.0f, width - a_trailingWidth - GImGui->Style.ItemSpacing.x);
+		ImRect bb(pos, pos + ImVec2(width, frameHeight));
 
 		ItemSize(bb);
 

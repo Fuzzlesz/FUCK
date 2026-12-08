@@ -619,6 +619,60 @@ namespace ImGui
 		return p;
 	}
 
+	bool SmallOutlineButton(const char* label)
+	{
+		ImGuiWindow* window = GetCurrentWindow();
+		if (window->SkipItems)
+			return false;
+
+		float scale    = GetDynamicWidgetScale();
+		float rounding = KeepInnerCurve(GetUserStyleVar(USER_STYLE::kButtonRounding));
+
+		// The tree node's row: the text with 3px above and below
+		ImVec2 textSize = CalcTextSize(label, nullptr, true);
+		float  padY     = 3.0f * scale;
+		float  padX     = 8.0f * scale;
+		float  height   = GetTextLineHeight() + padY * 2.0f;
+		float  width    = textSize.x + padX * 2.0f;
+
+		// An icon alone makes a square button, the icon shrunk to sit inside the border
+		constexpr float ICON_SHARE = 0.6f;  // of the button's height
+		const char*     shownEnd   = FindRenderedTextEnd(label);
+		unsigned int    icon       = 0;
+		const char*     afterOne   = label + ImTextCharFromUtf8(&icon, label, shownEnd);
+		const bool      iconOnly   = afterOne == shownEnd && icon >= 0xE000 && icon <= 0xF8FF;
+		if (iconOnly)
+			width = height;
+
+		const ImVec2  pos = window->DC.CursorPos;
+		const ImRect  bb(std::floor(pos.x), std::floor(pos.y), std::floor(pos.x + width), std::floor(pos.y + height));
+		const ImGuiID id = window->GetID(label);
+		ItemSize(bb);
+		if (!ItemAdd(bb, id))
+			return false;
+
+		bool h, held;
+		bool p = ButtonBehavior(bb, id, &h, &held);
+
+		AddThemedRectFilled(window->DrawList, bb, GetColorU32(ImGuiCol_Button), rounding);
+		DrawWidgetBorder(window->DrawList, bb, h || held || IsWidgetFocused(id), rounding);
+
+		if (iconOnly) {
+			PushFont(nullptr, height * ICON_SHARE);
+			const ImFontGlyph* glyph  = GetFontBaked()->FindGlyph(static_cast<ImWchar>(icon));
+			const ImVec2       middle = bb.GetCenter();
+			if (glyph && glyph->Visible)
+				RenderText({ std::round(middle.x - (glyph->X0 + glyph->X1) * 0.5f), std::round(middle.y - (glyph->Y0 + glyph->Y1) * 0.5f) }, label, shownEnd, false);
+			PopFont();
+		} else {
+			RenderTextClipped(bb.Min, bb.Max, label, NULL, &textSize, { 0.5f, 0.5f });
+		}
+
+		if (p)
+			PlayAudio(Audio::kOk);
+		return p;
+	}
+
 	bool ButtonIconWithLabelStyled(const char* label, void* tex, const ImVec2& size, bool alignFar, bool labelLeft)
 	{
 		bool        clicked = false;
