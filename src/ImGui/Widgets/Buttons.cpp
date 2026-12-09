@@ -272,7 +272,9 @@ namespace ImGui
 		ItemSize(ImVec2(fullAvailX, rowH));
 		const ImRect band({ head.x - g.Style.CellPadding.x, head.y }, { head.x + fullAvailX, head.y + rowH });
 		window->DrawList->AddRectFilled(band.Min, band.Max, GetColorU32(ImGuiCol_Text, HEADER_ALPHA), GetFrameRounding());
-		const float headY   = std::floor(head.y + (rowH - textH) * style.labelAlign.y);
+		// centred by its capitals, as icons on text are, rather than on the line, whose room for descenders below it would lift the text
+		const float capAbove = MANAGER(IconFont)->GetCapMiddle(GetFont()) * GetFontSize();
+		const float headY    = std::floor(head.y + rowH * 0.5f - (GetFontBaked()->Ascent - capAbove));
 		const ImU32 headCol = GetColorU32(ImGuiCol_Text);
 		if (title)
 			window->DrawList->AddText({ head.x, headY }, headCol, title, FindRenderedTextEnd(title));

@@ -63,6 +63,10 @@ namespace IconFont
 		// game-icons.ttf isn't installed
 		ImFont* GetGameIconsFont() const { return _gameIconsFont ? _gameIconsFont : _regularFont; }
 
+		// How far the middle of a font's capitals sits above its baseline, as a fraction of its size, for centring text by its letters
+		// rather than its line, whose room for descenders lifts it
+		float GetCapMiddle(const ImFont* a_font) const;
+
 		const IconTexture* GetStepperRight() const;
 		const IconTexture* GetCheckbox() const;
 		const IconTexture* GetCheckboxFilled() const;
@@ -97,6 +101,8 @@ namespace IconFont
 		ImFont* _lightFont{ nullptr };
 		ImFont* _boldFont{ nullptr };
 		ImFont* _gameIconsFont{ nullptr };
+
+		mutable std::unordered_map<const ImFont*, float> _capMiddles;  // each font loaded's, see GetCapMiddle()
 
 		IconTexture _stepperRight{ L"StepperRight"sv };
 		IconTexture _checkbox{ L"Checkbox"sv };

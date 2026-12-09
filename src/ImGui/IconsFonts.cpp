@@ -214,6 +214,7 @@ namespace IconFont
 		_loadedFonts = true;
 		auto& io     = ImGui::GetIO();
 		io.Fonts->Clear();
+		_capMiddles.clear();
 
 		// Set before any font is added, so the flags apply from the first build. Hinting flags are set per-font in LoadFontIconSet()
 		// because atlas flags are OR'd into every font
@@ -318,9 +319,16 @@ namespace IconFont
 		const VMetrics    text     = font->Sources.Size > 0 ? ReadVMetrics(font->Sources[0]->FontData, font->Sources[0]->FontDataSize).value_or(VMetrics{}) : VMetrics{};
 		const VMetrics    icons    = ReadVMetrics(iconPath).value_or(VMetrics{ 0.875f, -0.125f });  // Font Awesome's, should the file not read
 		icon_config.GlyphOffset.y  = icons.SpanMiddle() * a_iconSize - text.CapMiddle() * a_fontSize;
+		_capMiddles[font]          = text.CapMiddle();
 
 		io.Fonts->AddFontFromFileTTF(iconPath.c_str(), a_iconSize, &icon_config, iconRanges);
 		return font;
+	}
+
+	float Manager::GetCapMiddle(const ImFont* a_font) const
+	{
+		const auto it = _capMiddles.find(a_font);
+		return it != _capMiddles.end() ? it->second : VMetrics{}.CapMiddle();
 	}
 
 	void Manager::LoadIcons()
