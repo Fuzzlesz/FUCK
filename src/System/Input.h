@@ -2,7 +2,11 @@
 
 #include "InputMap.h"
 
+#include <atomic>
+#include <chrono>
+#include <optional>
 #include <shared_mutex>
+#include <vector>
 
 namespace Input
 {
@@ -24,9 +28,9 @@ namespace Input
 
 	struct RebindContext
 	{
-		bool   active{ false };
-		bool   disallowModifiers{ false };
-		double startTime{ 0.0 };
+		bool                                  active{ false };
+		bool                                  disallowModifiers{ false };
+		std::chrono::steady_clock::time_point startTime{};
 
 		std::uint32_t originalKey{ 0 };
 		std::int32_t  originalMod1{ -1 };
@@ -38,12 +42,62 @@ namespace Input
 		{
 			active            = false;
 			disallowModifiers = false;
-			startTime         = 0.0;
+			startTime         = {};
 			originalKey       = 0;
 			originalMod1      = -1;
 			originalMod2      = -1;
 			ignoredKeys.clear();
 		}
+	};
+
+	struct InputEvent
+	{
+		explicit InputEvent(const RE::ButtonEvent& event) noexcept
+			:
+			eventType(event.GetEventType()),
+			device(event.GetDevice()),
+			keyCode(event.GetIDCode()),
+			value(event.Value()),
+			heldDuration(event.HeldDuration()) {}
+
+		explicit InputEvent(const RE::ThumbstickEvent& event) noexcept
+			:
+			eventType(event.GetEventType()),
+			device(event.GetDevice()),
+			thumbstickX(event.xValue),
+			thumbstickY(event.yValue) {}
+
+		explicit InputEvent(const RE::CharEvent& event) noexcept
+			:
+			eventType(event.GetEventType()),
+			device(event.GetDevice()),
+			keyCode(event.keyCode) {}
+
+		[[nodiscard]] bool IsPressed() const noexcept { return value > 0.0f; }
+		[[nodiscard]] bool IsDown() const noexcept { return IsPressed() && heldDuration == 0.0f; }
+
+		RE::INPUT_EVENT_TYPE eventType;
+		RE::INPUT_DEVICE     device;
+		std::uint32_t        keyCode{ 0 };
+		float                value{ 0.0f };
+		float                heldDuration{ 0.0f };
+		float                thumbstickX{ 0.0f };
+		float                thumbstickY{ 0.0f };
+		bool                 pointerMode{ false };
+		bool                 orbis{ false };
+		std::uint32_t        unifiedKey{ 0 };
+	};
+
+	struct InputBatch
+	{
+		std::vector<InputEvent>      inputEvents;
+		std::vector<DEVICE>          deviceChanges;
+		std::optional<ImGuiKeyChord> modifiers;
+		bool                         clearState{ false };
+		bool                         clearNavState{ false };
+		bool                         console{ false };
+		bool                         navBlocked{ false };
+		bool                         allowMenuKeys{ false };
 	};
 
 	class Manager : public REX::Singleton<Manager>
@@ -52,6 +106,7 @@ namespace Input
 		static void Register();
 
 		void ClearState();
+		void RequestClearNavState();
 
 		DEVICE GetInputDevice() const;
 		bool   IsInputKBM() const;
@@ -61,7 +116,8 @@ namespace Input
 		static void ToggleCursor(bool a_enable);
 		void        ResetCursorState();
 
-		void ProcessInputEvents(RE::InputEvent* const* a_events);
+		void AddToInputBatchQueue(RE::InputEvent* const* a_events);
+		void ConsumeInputBatchQueue();
 
 		bool IsInputPressed(const RE::InputEvent* const* a_event, std::uint32_t a_unifiedKey);
 		bool IsInputReleased(const RE::InputEvent* const* a_event, std::uint32_t a_unifiedKey);
@@ -102,15 +158,16 @@ namespace Input
 		void SetGamepadNavBlockedBy(const char* a_plugin, bool a_blocked);
 
 	private:
-		void UpdateInputDevice(RE::INPUT_DEVICE a_device);
-		void CacheInputState(const RE::InputEvent* const* a_events);
+		void UpdateInputDevice(RE::INPUT_DEVICE a_device, InputBatch& a_batch);
+		void ApplyInputDevice(DEVICE a_device);
+		void CacheInputState(const RE::InputEvent* const* a_events, InputBatch& a_batch);
 		bool UpdateCursorScale(RE::GFxMovieView* a_movie);  // false while the cursor isn't there to measure
 		void AddRawMouseMove(const RE::MouseMoveEvent* a_event);
 
 		bool CheckModifiersStrict(const std::uint32_t* mods, size_t count, std::int32_t req1, std::int32_t req2, std::uint32_t primaryKey) const;
 
 		DEVICE _inputDevice{ DEVICE::kNone };
-		DEVICE _lastInputDevice{ DEVICE::kNone };
+		DEVICE _renderInputDevice{ DEVICE::kNone };
 
 		RebindContext _rebindCtx;
 
@@ -136,5 +193,8 @@ namespace Input
 		ImVec2                    _rawMouseDelta{ 0.0f, 0.0f };
 
 		std::vector<Context> _contexts;
+
+		std::mutex              _inputBatchLock;
+		std::vector<InputBatch> _inputBatchQueue;
 	};
 }

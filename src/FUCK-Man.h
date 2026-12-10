@@ -120,6 +120,8 @@ public:
 	bool ProcessAsyncInput(const RE::InputEvent* const* a_event);
 
 	// --- State Queries ---
+	void RecordRenderState();
+	bool WantTextInput() const;
 	bool IsInputBlocked(bool a_includeCamera = true) const;
 
 	// Applies pause, HUD and blur requests now, for changes made while nothing FUCK draws may be open
@@ -330,6 +332,9 @@ private:
 	// A copy of _windows for EnumerateHUDWidgets(), which other threads call
 	std::mutex                  _snapshotLock;
 	std::vector<FUCK::IWindow*> _windowSnapshot;
+	std::atomic<bool>           _wantTextInput = false;
+	std::atomic<ImVec2>         _mousePos;
+	std::atomic<bool>           _mouseLeftDown;
 
 	// HUD managers' alpha overrides, keyed "PluginName|WindowId"
 	mutable std::mutex _alphaLock;

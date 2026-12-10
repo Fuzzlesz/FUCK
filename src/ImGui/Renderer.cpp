@@ -113,6 +113,7 @@ namespace ImGui::Renderer
 			return;
 		}
 
+		MANAGER(Input)->ConsumeInputBatchQueue();
 		Styles::GetSingleton()->OnStyleRefresh();
 		IconFont::Manager::GetSingleton()->ProcessPendingReload();
 
@@ -156,7 +157,7 @@ namespace ImGui::Renderer
 
 			// The d-pad moves within the focused window and there's no windowing to pick another, so once that window's gone (closed, or
 			// nav cleared) the pad's focus goes to the top window still drawn
-			if ((GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) && MANAGER(Input)->IsInputGamepad()) {
+			if ((GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) && (GetIO().BackendFlags & ImGuiBackendFlags_HasGamepad)) {
 				ImGuiContext& g = *GImGui;
 				if (!g.NavWindow || !g.NavWindow->WasActive) {
 					for (int i = g.WindowsFocusOrder.Size - 1; i >= 0; --i) {
@@ -182,6 +183,9 @@ namespace ImGui::Renderer
 			if (!g_vrHelper.IsConnected() ? manager->ShouldRender() : manager->ShouldRenderExclusive()) {
 				manager->Draw(false);
 			}
+
+			// Record some imgui states for other threads to review
+			manager->RecordRenderState();
 		}
 		EndFrame();
 		Render();

@@ -698,12 +698,25 @@ bool FUCKMan::ShouldRenderPassthrough() const
 	return false;
 }
 
+void FUCKMan::RecordRenderState()
+{
+	_wantTextInput.store(ImGui::GetIO().WantTextInput);
+	_mousePos.store(ImGui::GetMousePos());
+	_mouseLeftDown.store(ImGui::IsMouseDown(ImGuiMouseButton_Left));
+}
+
+bool FUCKMan::WantTextInput() const
+{
+	return _wantTextInput.load();
+}
+
 bool FUCKMan::IsInputBlocked(bool a_includeCamera) const
 {
 	if (_isOpen || (a_includeCamera && MANAGER(Camera)->IsBlockingInput()))
 		return true;
 
-	ImVec2 mouse = ImGui::GetMousePos();
+	ImVec2 mousePos      = _mousePos.load();
+	bool   mouseLeftDown = _mouseLeftDown.load();
 
 	for (const auto* win : _windows) {
 		if (IsWindowSuppressed(win)) {
@@ -716,14 +729,14 @@ bool FUCKMan::IsInputBlocked(bool a_includeCamera) const
 			const auto& winState = it->second;
 
 			// Protect active interactions (dragging window or using widgets)
-			if (winState.isFocused && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+			if (winState.isFocused && mouseLeftDown) {
 				return true;
 			}
 
 			// Protect Host Chrome
 			if (winState.chromePos.x != -1.0f) {
-				if (mouse.x >= winState.chromePos.x && mouse.x <= winState.chromePos.x + winState.chromeSize.x &&
-					mouse.y >= winState.chromePos.y && mouse.y <= winState.chromePos.y + winState.chromeSize.y) {
+				if (mousePos.x >= winState.chromePos.x && mousePos.x <= winState.chromePos.x + winState.chromeSize.x &&
+					mousePos.y >= winState.chromePos.y && mousePos.y <= winState.chromePos.y + winState.chromeSize.y) {
 					return true;
 				}
 			}
@@ -771,9 +784,7 @@ void FUCKMan::Open()
 
 	_forceCursor = false;
 
-	ImGui::ClearNavState();
-
-	ImGui::Styles::GetSingleton()->OnStyleRefresh();
+	MANAGER(Input)->RequestClearNavState();
 
 	if (_activeTool)
 		_activeTool->OnOpen();
@@ -802,7 +813,7 @@ void FUCKMan::Close()
 
 	UpdateGameState();
 
-	ImGui::ClearNavState();
+	MANAGER(Input)->RequestClearNavState();
 	ImGui::PlayAudio(ImGui::Audio::kCancel);
 
 	// Anything still waiting is written now, rather than half a second from now
@@ -892,7 +903,6 @@ EventResult FUCKMan::ProcessEvent(const RE::MenuOpenCloseEvent* a_event, RE::BST
 
 			if (closedSomething) {
 				UpdateGameState();
-				ImGui::ClearNavState();
 			}
 		}
 	}
@@ -987,7 +997,7 @@ bool FUCKMan::TakeScaleWheel(float a_wheel)
 
 bool FUCKMan::TakeScaleKey(KEY a_key)
 {
-	if (!_isOpen || ImGui::GetIO().WantTextInput || !Input::Manager::GetSingleton()->IsModifierPressed(FUCK::Modifier::kCtrl))
+	if (!_isOpen || WantTextInput() || !Input::Manager::GetSingleton()->IsModifierPressed(FUCK::Modifier::kCtrl))
 		return false;
 
 	switch (a_key) {
@@ -1044,7 +1054,6 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 	if (auto ui = RE::UI::GetSingleton(); ui && ui->closingAllMenus) {
 		if (_isOpen) {
 			Close();
-			ImGui::ClearNavState();
 		}
 		return;
 	}

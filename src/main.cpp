@@ -52,7 +52,6 @@ void OnInit(SKSE::MessagingInterface::Message* a_msg)
 		Console::Install();
 		Camera::Manager::InstallLateHooks();
 		Physics::OnDataLoaded();
-		ImGui::Styles::GetSingleton()->OnStyleRefresh();
 		MANAGER(Hotkeys)->Enable(true);
 
 		logger::info("FUCK Data Loaded & Hotkeys Enabled");
