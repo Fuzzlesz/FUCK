@@ -42,10 +42,8 @@ namespace Hotkeys
 
 		// Prevent toggle while typing in ImGui widgets
 		if (FUCKMan::GetSingleton()->IsOpen()) {
-			if (ImGui::GetCurrentContext()) {
-				if (ImGui::GetIO().WantTextInput) {
-					return false;
-				}
+			if (FUCKMan::GetSingleton()->WantTextInput()) {
+				return false;
 			}
 		}
 

@@ -114,7 +114,7 @@ namespace Hooks
 		static void thunk(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent* const* a_events)
 		{
 			// Update keystate tracking
-			MANAGER(Input)->ProcessInputEvents(a_events);
+			MANAGER(Input)->AddToInputBatchQueue(a_events);
 
 			auto* manager = FUCKMan::GetSingleton();
 
@@ -133,7 +133,7 @@ namespace Hooks
 			s_wasBlocking            = isBlocking;
 
 			if (a_events && *a_events) {
-				const bool allowGameMenus = !manager->IsOpen() && manager->HasWindowWithFlag(FUCK::WindowFlags::kCloseOnGameMenu) && !ImGui::GetIO().WantTextInput;
+				const bool allowGameMenus = !manager->IsOpen() && manager->HasWindowWithFlag(FUCK::WindowFlags::kCloseOnGameMenu) && !manager->WantTextInput();
 
 				for (auto iter = *a_events; iter; iter = iter->next) {
 					if (auto btn = iter->AsButtonEvent()) {
