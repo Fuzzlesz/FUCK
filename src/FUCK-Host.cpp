@@ -1079,7 +1079,15 @@ namespace FUCK::Host
 		if (!camera)
 			return false;
 
-		camera->WorldPtToScreenPt3(worldLoc, *pos_out_x, *pos_out_y, zVal, 1e-5f);
+		// CommonLibVR's instance WorldPtToScreenPt3 reads flat worldToCam (0x110) instead of VR's (0x138)
+		RE::NiCamera::WorldPtToScreenPt3(
+			REL::Module::IsVR() ? camera->GetVRRuntimeData().worldToCam : camera->GetRuntimeData().worldToCam,
+			camera->GetRuntimeData2().port,
+			worldLoc,
+			*pos_out_x,
+			*pos_out_y,
+			zVal,
+			1e-5f);
 		if (zVal <= 0.0f) {
 			return false;
 		}
