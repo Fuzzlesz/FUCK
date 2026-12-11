@@ -26,7 +26,6 @@ namespace
 			MANAGER(Camera)->OnFreeCameraUpdate(a_this);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
-		static inline constexpr std::size_t            idx{ 0x03 };
 	};
 
 	struct FreeCameraGetRotation
@@ -37,7 +36,6 @@ namespace
 			MANAGER(Camera)->OverrideFreeRotation(a_this, a_rotation);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
-		static inline constexpr std::size_t            idx{ 0x04 };
 	};
 
 	struct FreeCameraGetTranslation
@@ -48,7 +46,6 @@ namespace
 			MANAGER(Camera)->OverrideFreeTranslation(a_this, a_translation);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
-		static inline constexpr std::size_t            idx{ 0x05 };
 	};
 
 	// The third-person camera's update, which places the camera itself every frame while time runs. The horse's and dragon's cameras are
@@ -62,7 +59,6 @@ namespace
 			MANAGER(Camera)->OnThirdPersonUpdate(a_this);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
-		static inline constexpr std::size_t            idx{ 0x03 };
 	};
 
 	// The player's animation update, which sets the bones everything on them is then placed from. A subject pose goes on straight after,
@@ -129,9 +125,10 @@ namespace Camera
 {
 	void Manager::InstallHooks()
 	{
-		stl::write_vfunc<RE::FreeCameraState, FreeCameraUpdate>();
-		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetRotation>();
-		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetTranslation>();
+		// VR TESCameraState inserts Unk_03 at slot 0x03, shifting FreeCameraState slots +1 despite CommonLibVR omitting it
+		stl::write_vfunc<RE::FreeCameraState, FreeCameraUpdate>(REL::Relocate(0x03, 0x03, 0x04));
+		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetRotation>(REL::Relocate(0x04, 0x04, 0x05));
+		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetTranslation>(REL::Relocate(0x05, 0x05, 0x06));
 		stl::write_vfunc<RE::PlayerCharacter, PlayerUpdateAnimation>();
 
 		logger::info("Installed Camera Hooks");
@@ -140,9 +137,10 @@ namespace Camera
 	void Manager::InstallLateHooks()
 	{
 		// Once every plugin has loaded, so this wraps any other mod's hook on the same update (e.g. SmoothCam's) and always runs last
-		stl::write_vfunc<RE::ThirdPersonState, ThirdPersonUpdate<RE::ThirdPersonState>>();
-		stl::write_vfunc<RE::HorseCameraState, ThirdPersonUpdate<RE::HorseCameraState>>();
-		stl::write_vfunc<RE::DragonCameraState, ThirdPersonUpdate<RE::DragonCameraState>>();
+		const auto updateIdx = REL::Relocate<std::size_t>(0x03, 0x03, 0x04);
+		stl::write_vfunc<RE::ThirdPersonState, ThirdPersonUpdate<RE::ThirdPersonState>>(updateIdx);
+		stl::write_vfunc<RE::HorseCameraState, ThirdPersonUpdate<RE::HorseCameraState>>(updateIdx);
+		stl::write_vfunc<RE::DragonCameraState, ThirdPersonUpdate<RE::DragonCameraState>>(updateIdx);
 
 		logger::info("Installed Third-Person Camera Hook");
 	}
@@ -573,7 +571,7 @@ namespace Camera
 	{
 		if (a_session.base == FUCK::CameraBase::kFree) {
 			if (auto camera = RE::PlayerCamera::GetSingleton()) {
-				a_session.previousCameraState = camera->currentState ? camera->currentState->id : RE::CameraState::kThirdPerson;
+				a_session.previousCameraState = camera->currentState ? camera->currentState->id : ThirdPersonStateID();
 				a_session.enteredFreeCamera   = a_session.previousCameraState != RE::CameraState::kFree;
 				if (a_session.enteredFreeCamera) {
 					camera->ToggleFreeCameraMode(false);
@@ -1626,7 +1624,7 @@ namespace Camera
 	// otherwise it stays behind the player (see TurnPlayerToView)
 	void Manager::MatchMovementToView(RE::ThirdPersonState* a_state)
 	{
-		if (!TurnsHeading() || !_current->hasFixedBase || a_state->id != RE::CameraState::kThirdPerson || !a_state->freeRotationEnabled)
+		if (!TurnsHeading() || !_current->hasFixedBase || a_state->id != ThirdPersonStateID() || !a_state->freeRotationEnabled)
 			return;
 
 		auto camera = RE::PlayerCamera::GetSingleton();
@@ -1651,7 +1649,7 @@ namespace Camera
 		auto node     = camera ? camera->cameraRoot.get() : nullptr;
 		auto player   = RE::PlayerCharacter::GetSingleton();
 		auto controls = RE::PlayerControls::GetSingleton();
-		if (!TurnsHeading() || !_current->hasFixedBase || !state || state->id != RE::CameraState::kThirdPerson || !node || !player || !controls)
+		if (!TurnsHeading() || !_current->hasFixedBase || !state || state->id != ThirdPersonStateID() || !node || !player || !controls)
 			return;
 		if (static_cast<RE::ThirdPersonState*>(state)->freeRotationEnabled || controls->data.moveInputVec.Length() < 0.01f)
 			return;
@@ -1671,7 +1669,7 @@ namespace Camera
 
 		auto camera = RE::PlayerCamera::GetSingleton();
 		auto state  = camera && camera->currentState ? camera->currentState.get() : nullptr;
-		if (state && state->id == RE::CameraState::kThirdPerson)
+		if (state && state->id == ThirdPersonStateID())
 			static_cast<RE::ThirdPersonState*>(state)->freeRotation.x = *a_session.gameFreeRotation;
 		a_session.gameFreeRotation.reset();
 	}

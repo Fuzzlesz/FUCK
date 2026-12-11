@@ -94,10 +94,16 @@ namespace stl
 	}
 
 	template <class F, class T>
-	void write_vfunc()
+	void write_vfunc(std::size_t a_idx)
 	{
 		REL::Relocation<std::uintptr_t> vtbl{ F::VTABLE[0] };
-		T::func = vtbl.write_vfunc(T::idx, T::thunk);
+		T::func = vtbl.write_vfunc(a_idx, T::thunk);
+	}
+
+	template <class F, class T>
+	void write_vfunc()
+	{
+		write_vfunc<F, T>(T::idx);
 	}
 
 	template <class T, std::size_t BYTES>

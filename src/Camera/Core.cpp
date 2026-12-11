@@ -100,25 +100,28 @@ namespace
 		if (!camera || !camera->currentState)
 			return nullptr;
 
-		const auto& states = camera->GetRuntimeData().cameraStates;
-		switch (camera->currentState->id) {
-		case RE::CameraState::kFirstPerson:
-			if (auto state = static_cast<RE::FirstPersonState*>(states[RE::CameraState::kFirstPerson].get())) {
+		const bool isVR = REL::Module::IsVR();
+		auto getState   = [&](RE::CameraState a_id) -> RE::TESCameraState* {
+			return isVR ? camera->GetVRRuntimeData()->cameraStates[a_id].get() : camera->GetRuntimeData().cameraStates[a_id].get();
+		};
+
+		const auto id            = camera->currentState->id;
+		const auto thirdPersonID = isVR ? RE::CameraState::kVRThirdPerson : RE::CameraState::kThirdPerson;
+		const auto mountID       = isVR ? RE::CameraState::kVRMount : RE::CameraState::kMount;
+		const auto dragonID      = isVR ? RE::CameraState::kVRDragon : RE::CameraState::kDragon;
+
+		if (id == RE::CameraState::kFirstPerson) {
+			if (auto state = static_cast<RE::FirstPersonState*>(getState(RE::CameraState::kFirstPerson))) {
 				if (auto node = state->firstPersonFOVControl)
 					return &node->local.translate.z;
 			}
-			return nullptr;
-		case RE::CameraState::kThirdPerson:
-		case RE::CameraState::kMount:
-		case RE::CameraState::kDragon:
-			if (auto state = static_cast<RE::ThirdPersonState*>(states[RE::CameraState::kThirdPerson].get())) {
+		} else if (id == thirdPersonID || id == mountID || id == dragonID) {
+			if (auto state = static_cast<RE::ThirdPersonState*>(getState(thirdPersonID))) {
 				if (auto node = state->thirdPersonFOVControl)
 					return &node->local.translate.z;
 			}
-			return nullptr;
-		default:
-			return nullptr;
 		}
+		return nullptr;
 	}
 }
 

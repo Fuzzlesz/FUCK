@@ -6,7 +6,8 @@
 namespace Camera
 {
 	// kOffset and kThirdPerson both move the game's camera root by offsets, so most code treats them alike
-	inline bool IsOffsetBase(FUCK::CameraBase a_base) { return a_base != FUCK::CameraBase::kFree; }
+	inline bool            IsOffsetBase(FUCK::CameraBase a_base) { return a_base != FUCK::CameraBase::kFree; }
+	inline RE::CameraState ThirdPersonStateID() { return REL::Module::IsVR() ? RE::CameraState::kVRThirdPerson : RE::CameraState::kThirdPerson; }
 
 	// One client's session, kept intact while it's paused beneath a newer one
 	struct Session
@@ -34,7 +35,7 @@ namespace Camera
 		bool            paused        = false;
 		Session*        continued     = nullptr;  // kContinueView: the paused session whose view it carried on, to hand back to
 		bool            carriedBack   = false;    // its camera was handed back by the session that carried it on, to ease on from
-		RE::CameraState startingState = RE::CameraState::kThirdPerson;  // the camera it began over, which must be back before it resumes
+		RE::CameraState startingState = ThirdPersonStateID();  // the camera it began over, which must be back before it resumes
 
 		// Offset bases: the node's transform before and after this frame's offsets, so it can be put back
 		RE::NiPoint3  nodeOriginalTranslate;
@@ -120,7 +121,7 @@ namespace Camera
 		bool                 saveSubject    = true;
 		std::array<bool, 10> presetKeysDown{};
 
-		RE::CameraState previousCameraState = RE::CameraState::kThirdPerson;
+		RE::CameraState previousCameraState = ThirdPersonStateID();
 		bool            enteredFreeCamera   = false;
 		bool            disabledSaving      = false;
 	};

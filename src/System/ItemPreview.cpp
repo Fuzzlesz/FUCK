@@ -44,7 +44,10 @@ namespace
 	bool IsItemLoaded()
 	{
 		auto models = RE::Inventory3DManager::GetSingleton();
-		return models && !models->GetRuntimeData().loadedModels.empty();
+		if (!models)
+			return false;
+
+		return REL::Module::IsVR() ? !models->GetVRRuntimeData().loadedModels.empty() : !models->GetRuntimeData().loadedModels.empty();
 	}
 
 	void UnloadItem()
