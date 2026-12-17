@@ -747,14 +747,18 @@ namespace Camera
 	}
 
 	// With a weapon or magic out, TDM turns the player to the game camera's heading, so with time running (Skyrim Souls) they turned their
-	// back on the session's view. Its yaw control is held while a session turns the player's heading, and set to their own yaw each
-	// update, so only FUCK turns them. Turning off its directional movement instead let the game turn them
+	// back on the session's view. Its yaw control is held only then, standing still, and set to their own yaw each update, so only FUCK
+	// turns them. Sheathed or moving it's left alone, so TDM moves them in an unpaused menu as it does outside one. Turning off its
+	// directional movement instead let the game turn them
 	void Manager::UpdateTDM()
 	{
-		static const auto tdm    = static_cast<TDM_API::IVTDM2*>(TDM_API::RequestPluginAPI(TDM_API::InterfaceVersion::V2));
-		const auto        player = RE::PlayerCharacter::GetSingleton();
-		const bool        wanted = tdm && player && TurnsHeading() && GetSubject() == player;
-		const auto        handle = SKSE::GetPluginHandle();
+		static const auto tdm      = static_cast<TDM_API::IVTDM2*>(TDM_API::RequestPluginAPI(TDM_API::InterfaceVersion::V2));
+		const auto        player   = RE::PlayerCharacter::GetSingleton();
+		const auto        controls = RE::PlayerControls::GetSingleton();
+		const bool        moving   = controls && controls->data.moveInputVec.Length() >= 0.01f;
+		const bool        drawn    = player && player->AsActorState()->IsWeaponDrawn();
+		const bool        wanted   = tdm && player && drawn && !moving && TurnsHeading() && GetSubject() == player;
+		const auto        handle   = SKSE::GetPluginHandle();
 		if (wanted != _holdsTDMYaw) {
 			if (wanted) {
 				_holdsTDMYaw = tdm->RequestYawControl(handle, 0.0f) == TDM_API::APIResult::OK;
@@ -1661,15 +1665,18 @@ namespace Camera
 			_current->subjectYaw = player->data.angle.z;
 	}
 
-	// The game's camera back behind the player as it was, rather than left looking the way the view did
+	// The game's camera back behind the player as it was, rather than left looking the way the view did. Still walking, it's left looking
+	// the view's way, so the direction held carries on as it was, towards the camera included
 	void Manager::RestoreMovement(Session& a_session)
 	{
 		if (!a_session.gameFreeRotation)
 			return;
 
-		auto camera = RE::PlayerCamera::GetSingleton();
-		auto state  = camera && camera->currentState ? camera->currentState.get() : nullptr;
-		if (state && state->id == ThirdPersonStateID())
+		auto       camera   = RE::PlayerCamera::GetSingleton();
+		auto       state    = camera && camera->currentState ? camera->currentState.get() : nullptr;
+		const auto controls = RE::PlayerControls::GetSingleton();
+		const bool moving   = controls && controls->data.moveInputVec.Length() >= 0.01f;
+		if (state && state->id == ThirdPersonStateID() && !moving)
 			static_cast<RE::ThirdPersonState*>(state)->freeRotation.x = *a_session.gameFreeRotation;
 		a_session.gameFreeRotation.reset();
 	}
