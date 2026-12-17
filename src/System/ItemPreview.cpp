@@ -50,10 +50,12 @@ namespace
 		return REL::Module::IsVR() ? !models->GetVRRuntimeData().loadedModels.empty() : !models->GetRuntimeData().loadedModels.empty();
 	}
 
+	// one still loading too, which finishes as the menu draws, so it showed for that frame
 	void UnloadItem()
 	{
-		if (IsItemLoaded())
-			RE::Inventory3DManager::GetSingleton()->UnloadInventoryItem();
+		auto models = RE::Inventory3DManager::GetSingleton();
+		if (models && (!models->GetRuntimeData().loadedModels.empty() || models->GetRuntimeData().loadTask))
+			models->UnloadInventoryItem();
 	}
 
 	// Replaces the menus' item load, so nothing loads while hidden. Installed on first use, leaving the game's own load till then.
@@ -143,8 +145,9 @@ namespace
 	};
 	Cards cards;
 
-	// The magic menu loads a spell's 3D apart from the item load, when its list asks for it on a hover. That ask is let go while hidden,
-	// so nothing loads to show for a frame. Registered as the menu's made, which this passes through, taking the menu's own in its place
+	// The magic menu loads a spell's 3D apart from the item load, when its list asks for it on a hover. Its own handling runs even while
+	// hidden, as plugins can follow the hover through it, with the spell let go after it and again as the menus draw (PostDisplay),
+	// as it can finish loading in between. Registered as the menu's made, which this passes through, taking the menu's own in its place
 	struct MagicAccept
 	{
 		using Processor = RE::FxDelegateHandler::CallbackProcessor;
@@ -155,12 +158,10 @@ namespace
 		static void UpdateItem3D(const RE::FxDelegateArgs& a_params)
 		{
 			awaiting &= static_cast<ItemMenus>(~static_cast<int>(ItemMenus::kMagic));
-			if (previewAsks.menus & ItemMenus::kMagic) {
-				UnloadItem();
-				return;
-			}
 			if (original)
 				original(a_params);
+			if (previewAsks.menus & ItemMenus::kMagic)
+				UnloadItem();
 		}
 
 		struct Through : Processor
@@ -205,6 +206,21 @@ namespace
 		static inline constexpr std::size_t            idx{ 0x05 };
 	};
 
+	// Before a menu draws its 3D, so a spell that finished loading since its update isn't shown for a frame. The inventory too, which
+	// still draws as it switches over to the magic menu, which loads the spell hovered as it's made
+	template <class T>
+	struct PostDisplay
+	{
+		static void thunk(T* a_this)
+		{
+			if (previewAsks.menus & OpenMenu())
+				UnloadItem();
+			func(a_this);
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+		static inline constexpr std::size_t            idx{ 0x06 };
+	};
+
 	void InstallMenuHooks()
 	{
 		static bool installed = false;
@@ -217,6 +233,8 @@ namespace
 		stl::write_vfunc<RE::GiftMenu, AdvanceMovie<RE::GiftMenu>>();
 		stl::write_vfunc<RE::MagicMenu, AdvanceMovie<RE::MagicMenu>>();
 		stl::write_vfunc<RE::MagicMenu, MagicAccept>();
+		stl::write_vfunc<RE::InventoryMenu, PostDisplay<RE::InventoryMenu>>();
+		stl::write_vfunc<RE::MagicMenu, PostDisplay<RE::MagicMenu>>();
 		logger::info("Installed item menu hooks");
 	}
 }
