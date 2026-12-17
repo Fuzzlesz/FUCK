@@ -54,7 +54,11 @@ namespace
 	void UnloadItem()
 	{
 		auto models = RE::Inventory3DManager::GetSingleton();
-		if (models && (!models->GetRuntimeData().loadedModels.empty() || models->GetRuntimeData().loadTask))
+		if (!models)
+			return;
+
+		const auto& task = REL::Module::IsVR() ? models->GetVRRuntimeData().loadTask : models->GetRuntimeData().loadTask;
+		if (IsItemLoaded() || task)
 			models->UnloadInventoryItem();
 	}
 

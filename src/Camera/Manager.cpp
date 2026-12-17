@@ -125,7 +125,7 @@ namespace Camera
 {
 	void Manager::InstallHooks()
 	{
-		// VR TESCameraState inserts Unk_03 at slot 0x03, shifting FreeCameraState slots +1 despite CommonLibVR omitting it
+		// VR's TESCameraState has an extra slot at 0x03, shifting these by one
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraUpdate>(REL::Relocate(0x03, 0x03, 0x04));
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetRotation>(REL::Relocate(0x04, 0x04, 0x05));
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetTranslation>(REL::Relocate(0x05, 0x05, 0x06));
@@ -138,8 +138,8 @@ namespace Camera
 	{
 		// Once every plugin has loaded, so this wraps any other mod's hook on the same update (e.g. SmoothCam's) and always runs last
 		const auto updateIdx = REL::Relocate<std::size_t>(0x03, 0x03, 0x04);
-		stl::write_vfunc<RE::ThirdPersonState, ThirdPersonUpdate<RE::ThirdPersonState>>(updateIdx);
-		stl::write_vfunc<RE::HorseCameraState, ThirdPersonUpdate<RE::HorseCameraState>>(updateIdx);
+		stl::write_vfunc<RE::ThirdPersonState,  ThirdPersonUpdate<RE::ThirdPersonState>>(updateIdx);
+		stl::write_vfunc<RE::HorseCameraState,  ThirdPersonUpdate<RE::HorseCameraState>>(updateIdx);
 		stl::write_vfunc<RE::DragonCameraState, ThirdPersonUpdate<RE::DragonCameraState>>(updateIdx);
 
 		logger::info("Installed Third-Person Camera Hook");
