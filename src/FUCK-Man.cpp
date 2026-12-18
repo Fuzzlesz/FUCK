@@ -441,7 +441,8 @@ void FUCKMan::UpdateGameState()
 
 	// RaceMenu's movie handles sculpt mouse releases and schedules the slider reload after loading a preset.
 	// Input stays filtered while the movie advances.
-	const bool blockInput = IsInputBlocked();
+	// By the keyboard, as a paused movie wouldn't act on the keys a kPassKeyboardToGame window lets through.
+	const bool blockInput = IsKeyboardBlocked();
 	if (auto ui = RE::UI::GetSingleton()) {
 		if (blockInput) {
 			const bool cameraOnly = ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME) &&
@@ -555,8 +556,7 @@ bool FUCKMan::ProcessAsyncInput(const RE::InputEvent* const* a_event)
 
 	UpdateGameState();
 
-	// Block Game Input if Menu/Windows are blocking
-	return consumed || IsInputBlocked();
+	return consumed;
 }
 
 // ==================================================
@@ -700,6 +700,16 @@ bool FUCKMan::ShouldRenderPassthrough() const
 
 bool FUCKMan::IsInputBlocked(bool a_includeCamera) const
 {
+	return IsBlocked(a_includeCamera, false);
+}
+
+bool FUCKMan::IsKeyboardBlocked() const
+{
+	return (ImGui::GetIO().WantTextInput && IsInputBlocked()) || IsBlocked(true, true);
+}
+
+bool FUCKMan::IsBlocked(bool a_includeCamera, bool a_keyboard) const
+{
 	if (_isOpen || (a_includeCamera && MANAGER(Camera)->IsBlockingInput()))
 		return true;
 
@@ -707,6 +717,11 @@ bool FUCKMan::IsInputBlocked(bool a_includeCamera) const
 
 	for (const auto* win : _windows) {
 		if (IsWindowSuppressed(win)) {
+			continue;
+		}
+
+		const auto flags = win->GetFlags();
+		if (a_keyboard && (flags & FUCK::WindowFlags::kPassKeyboardToGame)) {
 			continue;
 		}
 
@@ -730,7 +745,7 @@ bool FUCKMan::IsInputBlocked(bool a_includeCamera) const
 		}
 
 		// Trust the plugin's requested flags for the content area
-		if (!(win->GetFlags() & FUCK::WindowFlags::kPassInputToGame)) {
+		if (!(flags & FUCK::WindowFlags::kPassInputToGame)) {
 			return true;
 		}
 	}
