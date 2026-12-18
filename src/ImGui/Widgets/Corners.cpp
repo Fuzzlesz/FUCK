@@ -426,6 +426,11 @@ namespace ImGui
 
 	bool BeginComboThemed(const char* a_label, const char* a_preview, ImGuiComboFlags a_flags)
 	{
+		// Solid whatever the theme's text box is, or the rows under an open dropdown show through it
+		ImVec4 bg = GetStyleColorVec4(ImGuiCol_PopupBg);
+		bg.w      = 1.0f;
+		PushStyleColor(ImGuiCol_PopupBg, bg);
+
 		const bool themed = PushThemedWindowBg(ThemedWindow::kPopup);
 		const bool open   = BeginCombo(a_label, a_preview, a_flags);
 		// A closed combo leaves the current window as the one it's in, which mustn't be given the dropdown's frame
@@ -433,6 +438,7 @@ namespace ImGui
 			PopThemedWindowBg(themed);
 		else if (themed)
 			PopStyleColor(1 + IM_ARRAYSIZE(s_themedWindowCols));
+		PopStyleColor();
 		return open;
 	}
 
