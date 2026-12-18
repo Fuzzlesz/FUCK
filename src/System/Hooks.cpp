@@ -10,8 +10,23 @@ namespace Hooks
 {
 	struct ProcessInputQueue
 	{
-		// Tracks the blocking state of the previous frame
-		static inline bool s_wasBlocking = false;
+		// What's kept from the game, and whether that changed this frame
+		struct Block
+		{
+			bool on       = false;
+			bool justOn   = false;
+			bool justOff  = false;
+
+			void Set(bool a_on)
+			{
+				justOn  = a_on && !on;
+				justOff = !a_on && on;
+				on      = a_on;
+			}
+		};
+		// The keyboard has its own, as a window can let it through while it holds the rest
+		static inline Block s_keyboard;
+		static inline Block s_rest;
 		// Tracks keys swallowed while blocking, held until physically released
 		static inline Set<uint32_t> s_blockedKeys;
 
@@ -45,7 +60,7 @@ namespace Hooks
 			return false;
 		}
 
-		static void FilterButton(RE::ButtonEvent* a_btn, bool a_isBlocking, bool a_justBlocked, bool a_justUnblocked, bool a_allowGameMenus)
+		static void FilterButton(RE::ButtonEvent* a_btn, const Block& a_block, bool a_allowGameMenus)
 		{
 			auto&          rd     = a_btn->GetRuntimeData();
 			const uint32_t device = static_cast<uint32_t>(a_btn->GetDevice());
@@ -58,7 +73,7 @@ namespace Hooks
 					s_blockedKeys.erase(hash);
 
 					// A tap of the camera's modifier reaches the game as a press, so a menu's bumper still works
-					if (!a_isBlocking && IsModifier(a_btn) && rd.heldDownSecs < kModifierTapSecs && MANAGER(Camera)->PassesModifierTaps()) {
+					if (!a_block.on && IsModifier(a_btn) && rd.heldDownSecs < kModifierTapSecs && MANAGER(Camera)->PassesModifierTaps()) {
 						rd.value        = 1.0f;
 						rd.heldDownSecs = 0.0f;
 						return;
@@ -69,11 +84,11 @@ namespace Hooks
 				return;
 			}
 
-			if (a_isBlocking) {
+			if (a_block.on) {
 				if (IsWhitelisted(a_btn, a_allowGameMenus))
 					return;
 
-				if (a_justBlocked && rd.heldDownSecs > 0.0f) {
+				if (a_block.justOn && rd.heldDownSecs > 0.0f) {
 					// Game already saw this key go down, send a release so it doesn't get stuck
 					rd.value = 0.0f;
 				} else {
@@ -86,7 +101,7 @@ namespace Hooks
 			}
 
 			// Keys held across the block boundary stay swallowed until physically released
-			if (a_justUnblocked)
+			if (a_block.justOff)
 				s_blockedKeys.insert(hash);
 
 			if (s_blockedKeys.contains(hash)) {
@@ -125,20 +140,17 @@ namespace Hooks
 			const bool consumed = manager->ProcessAsyncInput(a_events);
 
 			// State after processing
-			const bool isBlocking = !consoleOpen && (manager->IsInputBlocked() || manager->IsOpen() || consumed);
-
-			// Detect the exact frame we transition into or out of a blocked state
-			const bool justBlocked   = isBlocking && !s_wasBlocking;
-			const bool justUnblocked = !isBlocking && s_wasBlocking;
-			s_wasBlocking            = isBlocking;
+			s_rest.Set(!consoleOpen && (manager->IsInputBlocked() || consumed));
+			s_keyboard.Set(!consoleOpen && (manager->IsKeyboardBlocked() || consumed));
 
 			if (a_events && *a_events) {
 				const bool allowGameMenus = !manager->IsOpen() && manager->HasWindowWithFlag(FUCK::WindowFlags::kCloseOnGameMenu) && !ImGui::GetIO().WantTextInput;
 
 				for (auto iter = *a_events; iter; iter = iter->next) {
+					const auto& block = iter->GetDevice() == RE::INPUT_DEVICE::kKeyboard ? s_keyboard : s_rest;
 					if (auto btn = iter->AsButtonEvent()) {
-						FilterButton(btn, isBlocking, justBlocked, justUnblocked, allowGameMenus);
-					} else if (isBlocking) {
+						FilterButton(btn, block, allowGameMenus);
+					} else if (block.on) {
 						NeutraliseEvent(iter);
 					}
 				}

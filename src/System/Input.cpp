@@ -1059,9 +1059,10 @@ namespace Input
 		const bool cameraControls = MANAGER(Camera)->IsBlockingInput();
 
 		const bool isBinding              = IsBinding();
-		const bool passKeyboardAndGamepad = shouldRender && blockInput && !isBinding;
+		const bool passGamepad            = shouldRender && blockInput && !isBinding;
+		const bool passKeyboard           = passGamepad && fuck->IsKeyboardBlocked();
 		const bool passMouse              = (shouldRender || cameraControls) && (blockInput || forceCursor);
-		const auto menuKeyFlags           = passKeyboardAndGamepad && !menuOpen && !cameraControls &&
+		const auto menuKeyFlags           = passKeyboard && !menuOpen && !cameraControls &&
 			!IsModifierPressed(FUCK::Modifier::kCtrl) && !IsModifierPressed(FUCK::Modifier::kAlt) &&
 			!IsModifierPressed(FUCK::Modifier::kShift) && !IsInputDown(AsKey(KEY::kLeftWin)) &&
 			!IsInputDown(AsKey(KEY::kRightWin)) ? FocusedMenuKeys() : FUCK::WindowFlags::kNone;
@@ -1074,7 +1075,7 @@ namespace Input
 					const bool navLetter      = (menuKeyFlags & FUCK::WindowFlags::kWASDNavigation) &&
 					                            (letter == 'w' || letter == 'a' || letter == 's' || letter == 'd');
 					const bool activateLetter = (menuKeyFlags & FUCK::WindowFlags::kEActivate) && letter == 'e';
-					if (passKeyboardAndGamepad && !navLetter && !activateLetter)
+					if (passKeyboard && !navLetter && !activateLetter)
 						io.AddInputCharacter(letter);
 				} else if (const auto buttonEvent = event->AsButtonEvent()) {
 					const auto  key    = buttonEvent->GetIDCode();
@@ -1088,7 +1089,7 @@ namespace Input
 						// Always forward KeyUp events (!isDown) to prevent stuck keys in ImGui. Ctrl with +, - or 0 is the UI scale's, once
 						if (isDown && buttonEvent->IsDown() && FUCKMan::GetSingleton()->TakeScaleKey(static_cast<KEY>(key)))
 							break;
-						if (passKeyboardAndGamepad || !isDown)
+						if (passKeyboard || !isDown)
 							ForwardKeyboardKey(io, Keymap::ToImGuiKey(static_cast<KEY>(key)), isDown, isDown && buttonEvent->IsDown(), menuKeyFlags);
 						break;
 					case RE::INPUT_DEVICE::kMouse:
@@ -1109,7 +1110,7 @@ namespace Input
 						}
 						break;
 					case RE::INPUT_DEVICE::kGamepad:
-						if (passKeyboardAndGamepad || !isDown) {
+						if (passGamepad || !isDown) {
 							bool isDpad = (unifiedKey == kGP_Up || unifiedKey == kGP_Down || unifiedKey == kGP_Left || unifiedKey == kGP_Right);
 							if (isDpad && isDown) {
 								_cursorMovedByJoystick = false;  // Revert to standard D-Pad Nav
@@ -1127,7 +1128,7 @@ namespace Input
 								if (RE::ControlMap::GetSingleton()->GetGamePadType() == RE::PC_GAMEPAD_TYPE::kOrbis) {
 									auto mapped = Keymap::ToImGuiKey(static_cast<GAMEPAD_ORBIS>(key));
 									if (mapped.second) {
-										if (passKeyboardAndGamepad)
+										if (passGamepad)
 											io.AddKeyAnalogEvent(mapped.first, isDown, value);
 									} else {
 										io.AddKeyEvent(mapped.first, isDown);
@@ -1135,7 +1136,7 @@ namespace Input
 								} else {
 									auto mapped = Keymap::ToImGuiKey(static_cast<GAMEPAD_DIRECTX>(key));
 									if (mapped.second) {
-										if (passKeyboardAndGamepad)
+										if (passGamepad)
 											io.AddKeyAnalogEvent(mapped.first, isDown, value);
 									} else {
 										io.AddKeyEvent(mapped.first, isDown);
@@ -1198,7 +1199,7 @@ namespace Input
 			}
 
 			// Sync modifiers to ImGui
-			if (passKeyboardAndGamepad) {
+			if (passKeyboard) {
 				io.AddKeyEvent(ImGuiMod_Ctrl,  IsModifierPressed(FUCK::Modifier::kCtrl));
 				io.AddKeyEvent(ImGuiMod_Shift, IsModifierPressed(FUCK::Modifier::kShift));
 				io.AddKeyEvent(ImGuiMod_Alt,   IsModifierPressed(FUCK::Modifier::kAlt));

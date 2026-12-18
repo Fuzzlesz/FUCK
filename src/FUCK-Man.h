@@ -121,6 +121,8 @@ public:
 
 	// --- State Queries ---
 	bool IsInputBlocked(bool a_includeCamera = true) const;
+	// As IsInputBlocked(), leaving out windows that are kPassKeyboardToGame.
+	bool IsKeyboardBlocked() const;
 
 	// Applies pause, HUD and blur requests now, for changes made while nothing FUCK draws may be open
 	void RefreshGameState() { UpdateGameState(); }
@@ -350,6 +352,7 @@ private:
 	std::string             ApplyGroupMoves(const std::string& a_path) const;
 	void UpdateGameState();
 	bool IsWindowSuppressed(const FUCK::IWindow* win) const;
+	bool IsBlocked(bool a_includeCamera, bool a_keyboard) const;
 	void RefreshGameHUDState();
 
 	struct MenuListenerEntry
