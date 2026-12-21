@@ -373,10 +373,13 @@ namespace ImGui::Renderer
 			}
 
 			if (g_mainRenderTargetView) {
-				// Save pipeline state.
+				// Save pipeline state. The viewports too, as ClearState drops them, and an overlay drawn after us at Present can throw without one
 				ID3D11RenderTargetView* pOldRTV = nullptr;
 				ID3D11DepthStencilView* pOldDSV = nullptr;
 				context->OMGetRenderTargets(1, &pOldRTV, &pOldDSV);
+				D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+				UINT           viewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+				context->RSGetViewports(&viewportCount, viewports);
 
 				// What's still bound at Present is left over from the frame, some of it maybe already freed, and ImGui binds back what it
 				// found once it's drawn. A wrapped device (ENB, ReShade) that still reported a freed buffer had it bound again and crashed
@@ -390,6 +393,7 @@ namespace ImGui::Renderer
 
 				// Restore pipeline state.
 				context->OMSetRenderTargets(1, &pOldRTV, pOldDSV);
+				context->RSSetViewports(viewportCount, viewports);
 				if (pOldRTV) {
 					pOldRTV->Release();
 				}
