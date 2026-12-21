@@ -112,6 +112,7 @@ namespace ImGui::Renderer
 		if (!initialized.load()) {
 			return;
 		}
+		std::scoped_lock lock(frameLock);
 
 		Styles::GetSingleton()->OnStyleRefresh();
 		IconFont::Manager::GetSingleton()->ProcessPendingReload();

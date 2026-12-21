@@ -4,6 +4,10 @@ namespace ImGui::Renderer
 {
 	inline std::atomic initialized{ false };
 
+	// Held while a frame's drawn and while the input hook runs, as outside paused menus the game feeds input from its job threads, so
+	// the two never touch ImGui and FUCK's state at once
+	inline std::recursive_mutex frameLock;
+
 	namespace DisplayTweaks
 	{
 		inline float resolutionScale{ 1.0f };

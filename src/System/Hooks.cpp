@@ -1,6 +1,7 @@
 #include "FUCK-Man.h"
 
 #include "Camera/Manager.h"
+#include "ImGui/Renderer.h"
 
 #include "Hooks.h"
 #include "Input.h"
@@ -128,30 +129,35 @@ namespace Hooks
 
 		static void thunk(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent* const* a_events)
 		{
-			// Update keystate tracking
-			MANAGER(Input)->ProcessInputEvents(a_events);
+			// Up to the dispatch, which the game's own handlers run in
+			{
+				std::scoped_lock lock(ImGui::Renderer::frameLock);
 
-			auto* manager = FUCKMan::GetSingleton();
+				// Update keystate tracking
+				MANAGER(Input)->ProcessInputEvents(a_events);
 
-			// Do not interfere while the console has the input, rather than a FUCK menu opened over it
-			const bool consoleOpen = Input::Manager::ConsoleHasInput();
+				auto* manager = FUCKMan::GetSingleton();
 
-			// Process menu input (may change the open/blocked state mid-frame)
-			const bool consumed = manager->ProcessAsyncInput(a_events);
+				// Do not interfere while the console has the input, rather than a FUCK menu opened over it
+				const bool consoleOpen = Input::Manager::ConsoleHasInput();
 
-			// State after processing
-			s_rest.Set(!consoleOpen && (manager->IsInputBlocked() || consumed));
-			s_keyboard.Set(!consoleOpen && (manager->IsKeyboardBlocked() || consumed));
+				// Process menu input (may change the open/blocked state mid-frame)
+				const bool consumed = manager->ProcessAsyncInput(a_events);
 
-			if (a_events && *a_events) {
-				const bool allowGameMenus = !manager->IsOpen() && manager->HasWindowWithFlag(FUCK::WindowFlags::kCloseOnGameMenu) && !ImGui::GetIO().WantTextInput;
+				// State after processing
+				s_rest.Set(!consoleOpen && (manager->IsInputBlocked() || consumed));
+				s_keyboard.Set(!consoleOpen && (manager->IsKeyboardBlocked() || consumed));
 
-				for (auto iter = *a_events; iter; iter = iter->next) {
-					const auto& block = iter->GetDevice() == RE::INPUT_DEVICE::kKeyboard ? s_keyboard : s_rest;
-					if (auto btn = iter->AsButtonEvent()) {
-						FilterButton(btn, block, allowGameMenus);
-					} else if (block.on) {
-						NeutraliseEvent(iter);
+				if (a_events && *a_events) {
+					const bool allowGameMenus = !manager->IsOpen() && manager->HasWindowWithFlag(FUCK::WindowFlags::kCloseOnGameMenu) && !ImGui::GetIO().WantTextInput;
+
+					for (auto iter = *a_events; iter; iter = iter->next) {
+						const auto& block = iter->GetDevice() == RE::INPUT_DEVICE::kKeyboard ? s_keyboard : s_rest;
+						if (auto btn = iter->AsButtonEvent()) {
+							FilterButton(btn, block, allowGameMenus);
+						} else if (block.on) {
+							NeutraliseEvent(iter);
+						}
 					}
 				}
 			}
