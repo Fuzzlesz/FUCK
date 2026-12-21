@@ -724,9 +724,8 @@ namespace Camera
 				return;
 
 			auto result = g_smoothCam->RequestCameraControl(handle);
+			// Without its interpolator updates, as with them it still applies its FOV offset for its state (sitting at a bench, sprinting)
 			if (result == SmoothCamAPI::APIResult::OK || result == SmoothCamAPI::APIResult::AlreadyGiven) {
-				// As Show Player in Inventory does, so SmoothCam's interpolation carries on smoothly once it's given back
-				g_smoothCam->RequestInterpolatorUpdates(handle, true);
 				_holdsSmoothCam = true;
 				_smoothCamRefused = false;
 				logger::info("Camera: took control from SmoothCam");
