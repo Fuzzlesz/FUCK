@@ -143,6 +143,7 @@ public:
 	void Open();
 	void Close();
 	void Toggle();
+	bool OpenTool(const char* a_pluginName, const char* a_toolName);  // Opens on a tool, or changes to it if already open
 
 	// --- Settings & State ---
 	void LoadSettings(const CSimpleIniA& a_ini);
@@ -329,6 +330,10 @@ private:
 	std::mutex                  _pendingLock;
 	std::vector<PendingCommand> _pendingCommands;
 
+	// From OpenTool(), taken as the menu opens or before its next frame, as the tool being drawn may be the one asking
+	std::atomic<FUCK::ITool*> _requestedTool = nullptr;
+	FUCK::ITool*              _revealedTool  = nullptr;  // The tool it opened on, for the sidebar to bring into view
+
 	// A copy of _windows for EnumerateHUDWidgets(), which other threads call
 	std::mutex                  _snapshotLock;
 	std::vector<FUCK::IWindow*> _windowSnapshot;
@@ -376,6 +381,8 @@ private:
 
 	StringMap<ToolOverrideState>  _toolOverrides;
 	StringMap<GroupOverrideState> _groupOverrides;
+
+	void SelectTool(FUCK::ITool* a_tool);  // Changes the open menu to a tool
 
 	FUCK::ITool* _activeTool      = nullptr;
 	bool         _isOpen          = false;
