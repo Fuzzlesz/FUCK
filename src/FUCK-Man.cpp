@@ -781,6 +781,9 @@ void FUCKMan::Open()
 	if (_isOpen)
 		return;
 
+	if (auto* tool = _requestedTool.exchange(nullptr))
+		_activeTool = _revealedTool = tool;
+
 	_isOpen = true;
 
 	if (auto ui = RE::UI::GetSingleton())
@@ -831,6 +834,36 @@ void FUCKMan::Close()
 void FUCKMan::Toggle()
 {
 	_isOpen ? Close() : Open();
+}
+
+bool FUCKMan::OpenTool(const char* a_pluginName, const char* a_toolName)
+{
+	if (!a_pluginName || !a_toolName)
+		return false;
+
+	auto it = std::find_if(_tools.begin(), _tools.end(), [&](FUCK::ITool* tool) {
+		return strcmp(tool->PluginName(), a_pluginName) == 0 && strcmp(tool->Name(), a_toolName) == 0;
+	});
+	if (it == _tools.end() || !(*it)->ShowInSidebar())
+		return false;
+
+	_requestedTool = *it;
+	Open();
+	return true;
+}
+
+void FUCKMan::SelectTool(FUCK::ITool* a_tool)
+{
+	if (_activeTool == a_tool)
+		return;
+
+	if (_activeTool) {
+		FUCK::AbortBinding();
+		_activeTool->OnClose();
+	}
+	ImGui::PlayAudio(ImGui::Audio::kOk);
+	_activeTool = a_tool;
+	_activeTool->OnOpen();
 }
 
 // Vanilla DirectionHandler repeat timings. Some weird interactions have led to keys spamming. A lot of logging and testing of input code
@@ -1030,6 +1063,14 @@ bool FUCKMan::TakeScaleKey(KEY a_key)
 void FUCKMan::Draw(bool a_passthroughOnly)
 {
 	FlushPendingRegistrations();
+
+	if (_isOpen) {
+		if (auto* tool = _requestedTool.exchange(nullptr)) {
+			_isCollapsed  = false;
+			_revealedTool = tool;
+			SelectTool(tool);
+		}
+	}
 
 	// A twentieth a step, as the UI Scale slider steps
 	const bool reset = _scaleReset.exchange(false);

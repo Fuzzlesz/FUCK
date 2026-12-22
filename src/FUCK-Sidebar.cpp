@@ -823,15 +823,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			// A click on the star favourites the tool without opening it
 			const bool onStar = IsOverStar(startScreenPos.x + rowW, startScreenPos.y);
 			if (ImGui::Selectable("##SidebarItem", isSelected, ImGuiSelectableFlags_AllowOverlap, ImVec2(0, m.sidebarItemH)) && !onStar) {
-				if (_activeTool != tool) {
-					if (_activeTool) {
-						Input::Manager::GetSingleton()->AbortBinding();
-						_activeTool->OnClose();
-					}
-					ImGui::PlayAudio(ImGui::Audio::kOk);
-					_activeTool = tool;
-					_activeTool->OnOpen();
-				}
+				SelectTool(tool);
 			}
 
 			bool itemHovered = ImGui::IsItemHovered(0);
@@ -972,6 +964,26 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					}
 				}
 				_movedGroups.clear();
+				s_rowsDirty = true;
+			}
+
+			// A tool opened by OpenTool() has the groups it's in opened, and the favourites when it's shown there
+			FUCK::ITool* const revealed = std::exchange(_revealedTool, nullptr);
+			if (revealed) {
+				const auto& revealLayout = GetToolLayout();
+				const auto  toolOver     = _toolOverrides.find(GetToolKey(revealed));
+				bool        inFavourites = toolOver != _toolOverrides.end() && toolOver->second.isFavourited;
+				if (const auto group = revealLayout.groups.find(revealed); group != revealLayout.groups.end()) {
+					for (const auto& [path, node] : revealLayout.tree) {
+						if (path.empty() || !Sidebar::IsInGroup(group->second, path))
+							continue;
+						storage->SetInt(ImGui::GetID(("##grp|" + path).c_str()), 1);
+						const auto groupOver = _groupOverrides.find(path);
+						inFavourites |= groupOver != _groupOverrides.end() && groupOver->second.isFavourited;
+					}
+				}
+				if (inFavourites)
+					storage->SetInt(ImGui::GetID(("##grp|" + std::string(kFavouritesPath)).c_str()), 1);
 				s_rowsDirty = true;
 			}
 			const float viewTop   = listWindow->ClipRect.Min.y;
@@ -1161,6 +1173,13 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					s_rows[g].sectionEnd = static_cast<int>(s_rows.size());
 			}
 
+			// Then it's scrolled to the middle of the list, unless the filter or the user has it hidden
+			if (revealed) {
+				const auto row = std::find_if(s_rows.begin(), s_rows.end(), [&](const SidebarRow& r) { return r.tool == revealed; });
+				if (row != s_rows.end())
+					ImGui::SetScrollY(listWindow, std::max(0.0f, (static_cast<float>(row - s_rows.begin()) + 0.5f) * itemH - listH * 0.5f));
+			}
+
 			// --- Stuck headers: the open group at each level whose header has scrolled away ---
 			// Copies of their headers stack at the top of the list, outermost first. Each stays until its section's last
 			// row reaches it, then is pushed up, sliding behind the one above
@@ -1310,17 +1329,8 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 				}
 			}
 
-			if (pressed) {
-				if (_activeTool != settingsTool) {
-					if (_activeTool) {
-						Input::Manager::GetSingleton()->AbortBinding();
-						_activeTool->OnClose();
-					}
-					ImGui::PlayAudio(ImGui::Audio::kOk);
-					_activeTool = settingsTool;
-					_activeTool->OnOpen();
-				}
-			}
+			if (pressed)
+				SelectTool(settingsTool);
 
 			ImVec2 endPos = ImGui::GetCursorPos();
 			ImGui::SetCursorPos(cursorPos);
