@@ -372,7 +372,8 @@ private:
 
 	std::vector<FUCK::ITool*>      _tools;
 	std::vector<FUCK::IWindow*>    _windows;
-	std::set<std::string>          _pausedMenus;
+	std::set<std::string>          _pausedMenus;    // Under _gameStateLock
+	std::mutex                     _gameStateLock;  // What UpdateGameState() has applied to the game
 
 	StringMap<ToolOverrideState>  _toolOverrides;
 	StringMap<GroupOverrideState> _groupOverrides;

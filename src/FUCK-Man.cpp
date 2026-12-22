@@ -399,7 +399,15 @@ void FUCKMan::UpdateGameState()
 		}
 	}
 
+	// By the keyboard, as a paused movie wouldn't act on the keys a kPassKeyboardToGame window lets through.
+	const bool blockInput = IsKeyboardBlocked();
+	const bool cameraOnly = blockInput && MANAGER(Camera)->IsBlockingInput() && !IsInputBlocked(false);
+
 	// Apply States
+	// Draw() gets here on the render thread, Close() and the input hook on others. Everything above asks the windows,
+	// which is other mods' code, so the lock starts after it.
+	std::lock_guard lock(_gameStateLock);
+
 	// HUD
 	if (targetHideHUD != _isHudHidden) {
 		// Flat only: there the menu draws over the game HUD, so it borrows the
@@ -441,12 +449,8 @@ void FUCKMan::UpdateGameState()
 
 	// RaceMenu's movie handles sculpt mouse releases and schedules the slider reload after loading a preset.
 	// Input stays filtered while the movie advances.
-	// By the keyboard, as a paused movie wouldn't act on the keys a kPassKeyboardToGame window lets through.
-	const bool blockInput = IsKeyboardBlocked();
 	if (auto ui = RE::UI::GetSingleton()) {
 		if (blockInput) {
-			const bool cameraOnly = ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME) &&
-				MANAGER(Camera)->IsBlockingInput() && !IsInputBlocked(false);
 			for (auto& [name, entry] : ui->menuMap) {
 				if (entry.menu && entry.menu->OnStack() && entry.menu->uiMovie) {
 					if (name == RE::CursorMenu ::MENU_NAME ||
