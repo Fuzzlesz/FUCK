@@ -99,6 +99,7 @@ namespace
 		RE::GFxMovieView* view          = nullptr;
 		bool              cardHidden    = false;
 		bool              moreHUDHidden = false;
+		bool              cardFaded     = false;  // faded out here, so faded back in for SkyUI's prompts
 
 		// shown again once the next item's loaded, so it comes back with it, unless its 3D is hidden still. a spell's loads apart, so
 		// there's nothing to wait for
@@ -108,6 +109,7 @@ namespace
 				view          = a_view;
 				cardHidden    = false;
 				moreHUDHidden = false;
+				cardFaded     = false;
 			}
 
 			const bool hide = (cardAsks.menus & a_menu) || (awaiting & a_menu);
@@ -115,7 +117,7 @@ namespace
 			if (!view || (!hide && ((!cardHidden && !moreHUDHidden) || (wait && !IsItemLoaded()))))
 				return;
 
-			const auto setVisible = [hide](RE::GFxValue& a_clip, bool& a_hidden) {
+			const auto setVisible = [](RE::GFxValue& a_clip, bool& a_hidden, bool hide) {
 				RE::GFxValue::DisplayInfo info;
 				a_clip.GetDisplayInfo(&info);
 				if (hide && info.GetVisible()) {
@@ -129,22 +131,33 @@ namespace
 				}
 			};
 
+			// SkyUI's card holds the quantity slider, confirm messages, a list and renaming, which take the menu's input while up (its
+			// InputHandler set), so it's shown for them, or the menu waits on one that can't be seen
 			RE::GFxValue card;
 			RE::GFxValue holder;
+			bool         hideCard = hide;
 			if (view->GetVariable(&card, "_root.Menu_mc.itemCard") && card.IsDisplayObject() && card.GetMember("_parent", &holder) && holder.IsDisplayObject()) {
-				setVisible(holder, cardHidden);
+				RE::GFxValue handler;
+				hideCard = hide && !(card.GetMember("InputHandler", &handler) && !handler.IsUndefined() && !handler.IsNull());
+				setVisible(holder, cardHidden, hideCard);
 			} else if (view->GetVariable(&card, "_root.Menu_mc.ItemCard_mc") && card.IsDisplayObject()) {
-				setVisible(card, cardHidden);
+				setVisible(card, cardHidden, hideCard);
 			}
-			if (hide && card.IsDisplayObject()) {
+			if (hideCard && card.IsDisplayObject()) {
 				card.Invoke("FadeOutCard");
 				RE::GFxValue faded{ false };
 				view->SetVariable("_root.Menu_mc._bItemCardFadedIn", faded, RE::GFxMovie::SetVarType::kNormal);
+				cardFaded = true;
+			} else if (hide && cardFaded && card.IsDisplayObject()) {
+				card.Invoke("FadeInCard");
+				RE::GFxValue faded{ true };
+				view->SetVariable("_root.Menu_mc._bItemCardFadedIn", faded, RE::GFxMovie::SetVarType::kNormal);
+				cardFaded = false;
 			}
 
 			RE::GFxValue moreHUD;
 			if (view->GetVariable(&moreHUD, "_root.AHZItemCardContainer") && moreHUD.IsDisplayObject())
-				setVisible(moreHUD, moreHUDHidden);
+				setVisible(moreHUD, moreHUDHidden, hide);
 		}
 	};
 	Cards cards;
