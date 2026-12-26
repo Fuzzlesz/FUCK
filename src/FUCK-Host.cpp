@@ -89,7 +89,6 @@ namespace FUCK::Host
 	static void SuspendRendering_Impl(bool suspend) { FUCKMan::GetSingleton()->SuspendRendering(suspend); }
 	static void SetMenuOpen_Impl(bool open) { open ? FUCKMan::GetSingleton()->Open() : FUCKMan::GetSingleton()->Close(); }
 	static bool IsMenuOpen_Impl() { return FUCKMan::GetSingleton()->IsOpen(); }
-	static bool OpenTool_Impl(const char* pluginName, const char* toolName) { return FUCKMan::GetSingleton()->OpenTool(pluginName, toolName); }
 
 	// ==================================================
 	// IO
@@ -1539,6 +1538,11 @@ namespace FUCK::Host
 	}
 
 	// ==================================================
+	// Version 12
+	// ==================================================
+	static bool OpenTool_Impl(const char* pluginName, const char* toolName) { return FUCKMan::GetSingleton()->OpenTool(pluginName, toolName); }
+
+	// ==================================================
 	// CreateInterface
 	// ==================================================
 	FUCK_Interface* CreateInterface()
@@ -1938,8 +1942,9 @@ namespace FUCK::Host
 			.TreeNodeWithTrailing      = TreeNodeWithTrailing_Impl,
 			.SmallButton               = SmallButton_Impl,
 			.CheckboxGrid              = CheckboxGrid_Impl,
+
 			// Version 12
-			.OpenTool = OpenTool_Impl
+			.OpenTool                  = OpenTool_Impl
 		};
 		return &api;
 	}
