@@ -71,6 +71,25 @@ namespace
 		}
 	}
 
+	// Effects already dealt with, as finished ones stay listed until the game unpauses
+	std::unordered_set<std::uint32_t> g_unlit;
+
+	// Lights a plugin attached to an effect stay lit until the game unpauses and ends it. They can be attached to the hand rather than
+	// the art, if it hadn't loaded yet, so they're found by the effect ID in their name
+	void HideLightsOf(RE::NiAVObject* a_root, const std::vector<std::string>& a_ids)
+	{
+		if (!a_root || a_ids.empty()) {
+			return;
+		}
+		RE::BSVisit::TraverseScenegraphLights(a_root, [&](RE::NiPointLight* a_light) {
+			const std::string_view name = a_light->name.c_str();
+			if (std::ranges::any_of(a_ids, [&](const auto& id) { return name.contains(id); })) {
+				a_light->SetAppCulled(true);
+			}
+			return RE::BSVisit::BSVisitControl::kContinue;
+		});
+	}
+
 	// A finished art's 3D is taken off by the world's update, which the pause stops, so each one finished in a paused menu would stay
 	// where it hung, over whatever replaced it. Taken off here instead, its effect left for the world to clear
 	void DetachFinished(RE::Actor* a_actor)
@@ -79,18 +98,29 @@ namespace
 		if (!lists) {
 			return;
 		}
-		const auto          handle = a_actor->GetHandle();
-		RE::BSSpinLockGuard guard(lists->magicEffectsLock);
-		for (const auto& temp : lists->magicEffects) {
-			if (!temp || temp->GetType() != RE::TEMP_EFFECT_TYPE::kRefModel) {
-				continue;
-			}
-			auto* const effect = static_cast<RE::ModelReferenceEffect*>(temp.get());
-			auto* const art    = effect->artObject3D.get();
-			if (effect->target == handle && effect->finished && art && art->parent) {
-				art->parent->DetachChild(art);
+		std::vector<std::string> ids;
+		{
+			const auto          handle = a_actor->GetHandle();
+			RE::BSSpinLockGuard guard(lists->magicEffectsLock);
+			for (const auto& temp : lists->magicEffects) {
+				if (!temp || temp->GetType() != RE::TEMP_EFFECT_TYPE::kRefModel) {
+					continue;
+				}
+				auto* const effect = static_cast<RE::ModelReferenceEffect*>(temp.get());
+				if (effect->target != handle || !effect->finished) {
+					continue;
+				}
+				auto* const art = effect->artObject3D.get();
+				if (g_unlit.insert(effect->effectID).second) {
+					ids.push_back(std::format("({})#", effect->effectID));
+					HideLightsOf(art, { ids.back() });
+				}
+				if (art && art->parent) {
+					art->parent->DetachChild(art);
+				}
 			}
 		}
+		HideLightsOf(a_actor->Get3D(false), ids);
 	}
 
 	void CollectAnimatedWorn(RE::Actor* a_actor, Nodes& a_out)
@@ -342,6 +372,7 @@ namespace Effects
 	{
 		ShowHaze();
 		ShowStaleHandArt();
+		g_unlit.clear();
 		visualActor = 0;
 	}
 
