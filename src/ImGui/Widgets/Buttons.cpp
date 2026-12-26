@@ -28,6 +28,16 @@ namespace ImGui
 			return result;
 		}
 
+		// How tall a row with an icon is. It keeps to a button's height so it lines up with widgets beside it, a bigger icon spilling into
+		// the gap between rows. Only icons too big for that make the row taller
+		float GetIconRowHeight(float a_iconH)
+		{
+			const float scale   = GetDynamicWidgetScale();
+			const float buttonH = std::max(GetFrameHeight(), GetFontSize() + 14.0f * scale);
+			const float gap     = std::round(Styles::GetSingleton()->user.itemSpacing.y * scale) + GetStyle().ItemSpacing.y;
+			return std::max(buttonH, a_iconH - gap);
+		}
+
 		// Set around a hotkey drawn with HotkeyFlags::kRegularLabel, so its label's in the regular face
 		bool s_regularLabel = false;
 
@@ -181,8 +191,7 @@ namespace ImGui
 		float iconH   = visualH;
 		float iconW   = iconH * (icon->imageSize.y > 0.0f ? (icon->imageSize.x / icon->imageSize.y) : 1.0f);
 
-		float layoutH       = std::max(GetFrameHeight(), GetFontSize() + 14.0f * scale);  // a button's height, so rows stack alike
-		float actualLayoutH = std::max(layoutH, iconH);
+		float actualLayoutH = GetIconRowHeight(iconH);
 		float offY          = std::floor((actualLayoutH - iconH) * 0.5f);
 
 		auto DrawContent = [&](const ImRect& a_row) {
@@ -239,7 +248,7 @@ namespace ImGui
 		float userIconScale = FUCKMan::GetSingleton()->IsIgnoringUserScale() ? 1.0f : style.iconScale;
 		float iconH         = std::round(36.0f * scale * userIconScale);
 		float iconW         = iconH * (icon->imageSize.y > 0.0f ? (icon->imageSize.x / icon->imageSize.y) : 1.0f);
-		float rowH          = std::max({ GetFrameHeight(), GetFontSize() + 14.0f * scale, iconH });
+		float rowH          = GetIconRowHeight(iconH);
 		float textH         = GetTextLineHeight();
 
 		ImFont* labelFont = GetLabelFont();
@@ -341,8 +350,7 @@ namespace ImGui
 		float visualH = std::round(36.0f * scale * userIconScale);
 		float visualW = visualH * 1.35f;
 
-		float layoutH       = std::max(GetFrameHeight(), GetFontSize() + 14.0f * scale);
-		float actualLayoutH = std::max(layoutH, visualH);
+		float actualLayoutH = GetIconRowHeight(visualH);
 		float offY          = std::floor((actualLayoutH - visualH) * 0.5f);
 
 		auto DrawContent = [&](const ImRect& a_row) {
@@ -833,7 +841,6 @@ namespace ImGui
 		float scale = GetDynamicWidgetScale();
 
 		ImGuiContext& g       = *GImGui;
-		const float   layoutH = std::max(GetFrameHeight(), GetFontSize() + 14.0f * scale);
 		const float   spacing = std::max(1.0f, std::floor(g.Style.ItemInnerSpacing.x * 0.5f));
 
 		const float baseFrameH = 38.0f * scale;
@@ -909,8 +916,7 @@ namespace ImGui
 		// - Left-aligned: Report the total block width so the adjacent label positions correctly.
 		float contentWidth = alignFar ? anchorWidth : totalWidth;
 
-		// Scale frame height to accommodate the largest rendered item
-		float actualLayoutH = std::max(layoutH, maxItemH);
+		float actualLayoutH = GetIconRowHeight(maxItemH);
 
 		auto DrawContent = [&](const ImRect& a_row) {
 			ImGuiWindow* window = GetCurrentWindow();
