@@ -657,7 +657,7 @@ namespace FUCK::Host
 	static bool IsMouseClicked_Impl(int button, bool repeat) { return ImGui::IsMouseClicked(button, repeat); }
 	static bool IsMouseReleased_Impl(int button) { return ImGui::IsMouseReleased(button); }
 	static bool IsKeyDown_Impl(ImGuiKey key) { return ImGui::IsKeyDown(key); }
-	static bool IsKeyPressed_Impl(ImGuiKey key, bool repeat) { return ImGui::IsKeyPressed(key, repeat); }
+	static bool IsKeyPressed_Impl(ImGuiKey key, bool repeat) { return !FUCKMan::GetSingleton()->IsMenuKey(key) && ImGui::IsKeyPressed(key, repeat); }
 	static void SetKeyboardFocusHere_Impl(int offset) { ImGui::SetKeyboardFocusHere(offset); }
 	static void SetItemDefaultFocus_Impl() { ImGui::SetItemDefaultFocus(); }
 

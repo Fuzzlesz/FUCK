@@ -132,6 +132,8 @@ public:
 	bool IsOpen() const { return _isOpen; }
 	// Opened with the console already up, so the menu has the input until it shuts or the console is opened again over it
 	bool IsOverConsole() const { return _isOpen && _overConsole; }
+	// Whether a key press is the open menu's, rather than the plugin window's being drawn
+	bool IsMenuKey(ImGuiKey a_key) const;
 	bool IsGameHUDHidden() const { return _isGameHUDHidden.load(); }  // the game's own HUD, see RefreshGameHUDState()
 
 	// --- HUD widgets (kHideWithHUD), for HUD managers. Safe from any thread ---
@@ -388,6 +390,8 @@ private:
 	FUCK::ITool* _activeTool      = nullptr;
 	bool         _isOpen          = false;
 	bool         _overConsole     = false;
+	bool         _wasOpenLastDraw = false;
+	bool         _menuTakesKeys   = false;  // only while plugin windows are drawn
 	bool         _workspaceLoaded = false;
 
 	Sidebar::ToolLayout _layout;

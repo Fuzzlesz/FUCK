@@ -712,6 +712,15 @@ bool FUCKMan::IsKeyboardBlocked() const
 	return (ImGui::GetIO().WantTextInput && IsInputBlocked()) || IsBlocked(true, true);
 }
 
+bool FUCKMan::IsMenuKey(ImGuiKey a_key) const
+{
+	if (!_menuTakesKeys)
+		return false;
+
+	// The keys that close the menu are always its own, and the rest go to a window only while it's focused
+	return a_key == ImGuiKey_Escape || a_key == ImGuiKey_GamepadFaceRight || !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+}
+
 bool FUCKMan::IsBlocked(bool a_includeCamera, bool a_keyboard) const
 {
 	if (_isOpen || (a_includeCamera && MANAGER(Camera)->IsBlockingInput()))
@@ -1154,7 +1163,10 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 	if (!a_passthroughOnly && (_activeTool || ShouldRender()))
 		DrawOverlays(m, menusHidden);
 
+	// A quick tap can close the menu before the press is drawn, so it keeps the keys for one draw more
+	_menuTakesKeys = std::exchange(_wasOpenLastDraw, _isOpen) || _isOpen;
 	DrawPluginWindows(m, a_passthroughOnly, globalMouseClick);
+	_menuTakesKeys = false;
 
 	if (a_passthroughOnly || !_isOpen)
 		return;
