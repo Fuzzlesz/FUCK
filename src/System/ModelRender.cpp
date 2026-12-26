@@ -447,7 +447,7 @@ namespace ModelRender
 				const auto skinOffset = buff->vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_SKINNING);
 				const auto colOffset  = buff->vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_COLOR);
 				const bool full       = hasPos && FullPrecision(buff->vertexDesc, posOffset);
-				const bool skinned    = buff->vertexDesc.HasFlag(F::VF_SKINNED) && p.bones && !bones.empty();
+				const bool skinned    = buff->vertexDesc.HasFlag(F::VF_SKINNED) && !bones.empty();
 
 				// As many vertices as the triangles use, never more than the buffer or the morphs hold
 				std::uint32_t count = 0;
@@ -464,7 +464,7 @@ namespace ModelRender
 					const auto*  v   = buff->rawVertexData + static_cast<std::size_t>(i) * stride;
 					RE::NiPoint3 raw = i < dynamic.size() ? RE::NiPoint3{ dynamic[i].x, dynamic[i].y, dynamic[i].z } : ReadPosition(v, posOffset, full);
 
-					// Four half-float weights then four bone indices into the partition's own bone list
+					// Four half-float weights then four bone indices, into the whole skin's bones rather than the partition's
 					const RE::NiTransform* main = &a_part.transform;
 					RE::NiPoint3           pos  = a_part.transform * raw;
 					if (skinned) {
@@ -474,11 +474,9 @@ namespace ModelRender
 						float        total = 0.0f, heaviest = 0.0f;
 						std::size_t  lead  = bones.size();
 						for (int k = 0; k < 4; ++k) {
-							const float w = DirectX::PackedVector::XMConvertHalfToFloat(weights[k]);
-							if (w <= 0.000001f || boneIdx[k] >= p.numBones)
-								continue;
-							const auto bone = p.bones[boneIdx[k]];
-							if (bone >= bones.size())
+							const float w    = DirectX::PackedVector::XMConvertHalfToFloat(weights[k]);
+							const auto  bone = boneIdx[k];
+							if (w <= 0.000001f || bone >= bones.size())
 								continue;
 							sum += (bones[bone] * raw) * w;
 							total += w;
