@@ -950,7 +950,10 @@ namespace Camera
 				const auto base    = OrbitAroundZ(pivot, orbited, -_camRotZ);
 				_framingAdjust     = base - (anchor + _framingCamDeltaTo + _headFollow);
 				if (_framingAdjust.Length() > FRAMING_KEEP_VIEW_MAX) {
-					_framingAdjust = {};
+					// Framed afresh, so the moves ease away as they do without the view kept, or a zoom in would carry it on past the subject
+					_framingAdjust   = {};
+					_targetCamOffset = { 0.0f, 0.0f, 0.0f };
+					_targetCamRotX   = 0.0f;
 				} else {
 					// The new framing already lands on the old view. Blending in from the native pose would show its tab reset.
 					_framingProgress = _framingBlend = 1.0f;
