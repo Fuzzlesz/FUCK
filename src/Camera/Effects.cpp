@@ -71,56 +71,38 @@ namespace
 		}
 	}
 
-	// Effects already dealt with, as finished ones stay listed until the game unpauses
-	std::unordered_set<std::uint32_t> g_unlit;
-
-	// Lights a plugin attached to an effect stay lit until the game unpauses and ends it. They can be attached to the hand rather than
-	// the art, if it hadn't loaded yet, so they're found by the effect ID in their name
-	void HideLightsOf(RE::NiAVObject* a_root, const std::vector<std::string>& a_ids)
-	{
-		if (!a_root || a_ids.empty()) {
-			return;
-		}
-		RE::BSVisit::TraverseScenegraphLights(a_root, [&](RE::NiPointLight* a_light) {
-			const std::string_view name = a_light->name.c_str();
-			if (std::ranges::any_of(a_ids, [&](const auto& id) { return name.contains(id); })) {
-				a_light->SetAppCulled(true);
-			}
-			return RE::BSVisit::BSVisitControl::kContinue;
-		});
-	}
-
-	// A finished art's 3D is taken off by the world's update, which the pause stops, so each one finished in a paused menu would stay
-	// where it hung, over whatever replaced it. Taken off here instead, its effect left for the world to clear
-	void DetachFinished(RE::Actor* a_actor)
+	// The world's update clears finished effects, which the pause stops. Each spell previewed in a paused menu would keep its art and
+	// lights in memory until the menu closed, and the art on screen, so they're ended here as the game would
+	void EndFinished(RE::Actor* a_actor)
 	{
 		auto* const lists = RE::ProcessLists::GetSingleton();
 		if (!lists) {
 			return;
 		}
-		std::vector<std::string> ids;
+		std::vector<RE::NiPointer<RE::BSTempEffect>> ended;
 		{
-			const auto          handle = a_actor->GetHandle();
+			const auto          handle  = a_actor->GetHandle();
+			auto&               effects = lists->magicEffects;
 			RE::BSSpinLockGuard guard(lists->magicEffectsLock);
-			for (const auto& temp : lists->magicEffects) {
-				if (!temp || temp->GetType() != RE::TEMP_EFFECT_TYPE::kRefModel) {
+			for (std::uint32_t i = 0; i < effects.size();) {
+				auto* const temp   = effects[i].get();
+				auto* const effect = temp && temp->GetType() == RE::TEMP_EFFECT_TYPE::kRefModel ? static_cast<RE::ModelReferenceEffect*>(temp) : nullptr;
+				// One still loading is left until it's done
+				if (!effect || effect->target != handle || !effect->finished || (effect->cloneTask && !effect->artObject3D)) {
+					++i;
 					continue;
 				}
-				auto* const effect = static_cast<RE::ModelReferenceEffect*>(temp.get());
-				if (effect->target != handle || !effect->finished) {
-					continue;
-				}
-				auto* const art = effect->artObject3D.get();
-				if (g_unlit.insert(effect->effectID).second) {
-					ids.push_back(std::format("({})#", effect->effectID));
-					HideLightsOf(art, { ids.back() });
-				}
-				if (art && art->parent) {
-					art->parent->DetachChild(art);
-				}
+				ended.push_back(effects[i]);
+				effects.erase(effects.begin() + i);
 			}
 		}
-		HideLightsOf(a_actor->Get3D(false), ids);
+		for (const auto& effect : ended) {
+			const RE::NiPointer<RE::NiAVObject> art{ effect->Get3D() };
+			effect->Detach();
+			if (art && art->parent) {
+				art->parent->DetachChild(art.get());
+			}
+		}
 	}
 
 	void CollectAnimatedWorn(RE::Actor* a_actor, Nodes& a_out)
@@ -204,6 +186,8 @@ namespace
 
 	void HideHaze(RE::Actor* a_actor)
 	{
+		// Only held here now, as their art has ended
+		std::erase_if(g_hazeHidden, [](const auto& a_geom) { return a_geom->GetRefCount() == 1; });
 		auto* const lists = RE::ProcessLists::GetSingleton();
 		if (!lists) {
 			return;
@@ -326,7 +310,7 @@ namespace Effects
 		}
 		const float step = std::clamp(dt, 0.0f, 0.05f);
 		sceneTime += step;
-		DetachFinished(actor);
+		EndFinished(actor);
 		Nodes nodes;
 		CollectVisuals(actor, nodes);
 		std::unordered_set<RE::NiAVObject*> roots;
@@ -372,7 +356,6 @@ namespace Effects
 	{
 		ShowHaze();
 		ShowStaleHandArt();
-		g_unlit.clear();
 		visualActor = 0;
 	}
 
