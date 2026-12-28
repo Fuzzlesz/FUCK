@@ -16,6 +16,13 @@
 
 namespace
 {
+	// A bone that's just been rebuilt can be anywhere until its first update, which would frame a point far off and leave the camera there
+	bool IsPlaced(const RE::NiAVObject& a_bone, const RE::Actor& a_actor)
+	{
+		constexpr float MAX_REACH = 1500.0f;  // from where they stand, enough for a dragon
+		return a_bone.world.translate.GetDistance(a_actor.GetPosition()) < MAX_REACH;
+	}
+
 	// The free camera's own update and pose queries, which a kFree session moves through
 
 	struct FreeCameraUpdate
@@ -1916,7 +1923,7 @@ namespace Camera
 		if (!subject)
 			return std::nullopt;
 
-		if (auto head = subject->GetNodeByName("NPC Head [Head]"))
+		if (auto head = subject->GetNodeByName("NPC Head [Head]"); head && IsPlaced(*head, *subject))
 			return head->world.translate;
 
 		return subject->GetPosition();
@@ -1978,7 +1985,12 @@ namespace Camera
 		if (GetPartPoints(a_body))
 			return true;
 
-		if (!GetBodyPointsOf(GetSubject(), a_body))
+		// A part that's there but not placed yet is waited for, rather than framing the whole body
+		const auto subject = GetSubject();
+		if (subject && _current && !_current->framedPart.empty() && subject->GetNodeByName(_current->framedPart.c_str()))
+			return false;
+
+		if (!GetBodyPointsOf(subject, a_body))
 			return false;
 
 		Maths::BodyPoints also;
@@ -2007,7 +2019,7 @@ namespace Camera
 		const auto   toWorld = [&](const RE::NiPoint3& v) { return RE::NiPoint3{ v.x * c + v.y * sn, -v.x * sn + v.y * c, v.z }; };
 		RE::NiPoint3 centre;
 		float        half  = session.partSize * 0.5f;
-		bool         found = node != nullptr;
+		bool         found = node && IsPlaced(*node, *subject);
 		if (found) {
 			centre = node->world.translate;
 			if (half <= 0.0f) {
@@ -2107,7 +2119,7 @@ namespace Camera
 		auto subject = a_actor;
 		const auto pelvis = subject ? subject->GetNodeByName("NPC Pelvis [Pelv]") : nullptr;
 		const auto head   = subject ? subject->GetNodeByName("NPC Head [Head]") : nullptr;
-		if (!pelvis || !head)
+		if (!pelvis || !head || !IsPlaced(*pelvis, *subject) || !IsPlaced(*head, *subject))
 			return false;
 
 		// The feet, also used below for a dragon rider. Lying down, the body is measured from them along its length instead
@@ -2146,7 +2158,7 @@ namespace Camera
 			return std::nullopt;
 
 		auto bone = [&](const char* a_name) -> std::optional<RE::NiPoint3> {
-			if (auto node = subject->GetNodeByName(a_name))
+			if (auto node = subject->GetNodeByName(a_name); node && IsPlaced(*node, *subject))
 				return node->world.translate;
 			return std::nullopt;
 		};
