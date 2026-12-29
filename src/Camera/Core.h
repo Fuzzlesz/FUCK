@@ -317,6 +317,7 @@ namespace Camera
 		RE::NiMatrix3          _heldRotate;
 		bool                   _sideViewPending   = false;  // orbit once when an off-axis part is framed
 		bool                   _hasFraming        = false;
+		bool                   _framedOver        = false;  // framed again before the last framing had eased out
 		FUCK::CameraScreenRect _framingRect;
 		float                  _framingMargin     = 1.0f;
 		int                    _framingSettleFrames = 0;

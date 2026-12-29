@@ -842,7 +842,8 @@ namespace Camera
 		_framingDistance   = std::lerp(_framingDistance, _framingDistanceTo, t);
 	}
 
-	// One ease for the framing and the moves, as at their own speeds the orbit lands before the camera reaches the part
+	// One ease for the framing and the moves, for a move from one framing to another, as at their own speeds the orbit lands before the camera
+	// reaches the part
 	void Core::EasePartChange()
 	{
 		if (!_hasFraming || _framingProgress < 1.0f)
@@ -947,18 +948,26 @@ namespace Camera
 		if (_keepView) {
 			if (std::exchange(_keepViewPending, false) && _hasLastOut) {
 				// Changing the orbit pivot must leave the camera where the old pivot put it.
-				const auto orbited = OrbitAroundZ(_lastOutPivot, _lastOutTranslate, _camRotZ);
-				const auto pivot   = framedPivot + _headFollow;
-				const auto base    = OrbitAroundZ(pivot, orbited, -_camRotZ);
-				_framingAdjust     = base - (anchor + _framingCamDeltaTo + _headFollow);
+				const auto adjust = [&](const RE::NiPoint3& a_pivotWas, const RE::NiPoint3& a_cameraWas) {
+					const auto orbited = OrbitAroundZ(a_pivotWas, a_cameraWas, _camRotZ);
+					const auto base    = OrbitAroundZ(framedPivot + _headFollow, orbited, -_camRotZ);
+					return base - (anchor + _framingCamDeltaTo + _headFollow);
+				};
+				_framingAdjust = adjust(_lastOutPivot, _lastOutTranslate);
 				if (_framingAdjust.Length() > FRAMING_KEEP_VIEW_MAX) {
-					// Framed afresh, so the moves ease away as they do without the view kept, or a zoom in would carry it on past the subject
-					_framingAdjust   = {};
+					// The base camera's own view if that's near enough, as unframed it's the one that would've been kept, else framed afresh. The
+					// moves ease away as they do without the view kept, or a zoom in would carry it on past the subject
+					_framingAdjust = adjust(a_pivot, _originalTranslate);
+					if (_framingAdjust.Length() > FRAMING_KEEP_VIEW_MAX)
+						_framingAdjust = {};
 					_targetCamOffset = { 0.0f, 0.0f, 0.0f };
 					_targetCamRotX   = 0.0f;
+					if (a_ease)
+						EasePartChange();
 				} else {
 					// The new framing already lands on the old view. Blending in from the native pose would show its tab reset.
 					_framingProgress = _framingBlend = 1.0f;
+					_framedOver = false;
 					a_ease = false;
 				}
 			}
@@ -983,6 +992,20 @@ namespace Camera
 			if (latX * latX + latY * latY > SIDE_VIEW_MIN_REACH * SIDE_VIEW_MIN_REACH && camX * camX + camY * camY > 1.0f) {
 				_targetCamRotZ   = std::remainder(std::atan2(latY, latX) - std::atan2(camY, camX), 6.2831853f);
 			}
+		}
+
+		// Framed again while the last framing's still easing out. If that was of something else (a face, then the body), it moves over from the
+		// view shown now, as the new one swapped in part way through would jump
+		if (std::exchange(_framedOver, false) && _framingCamDelta.GetDistance(_framingCamDeltaTo) > FRAMING_PART_MOVE) {
+			const auto shown = [&](const RE::NiPoint3& a_unframed, const RE::NiPoint3& a_framed) {
+				return a_unframed + (a_framed - a_unframed) * _framingBlend;
+			};
+			_framingCamDelta   = shown(_originalTranslate - anchor, _framingCamDelta);
+			_framingPivotDelta = shown(a_pivot - anchor, _framingPivotDelta);
+			_framingProgress = _framingBlend = 1.0f;
+			_hasFraming                      = true;
+			a_ease                           = true;
+			EasePartChange();
 		}
 
 		if (!a_ease || !_hasFraming) {
@@ -1306,6 +1329,7 @@ namespace Camera
 		if (_isFramed) {
 			_framingRect   = a_rect;
 			_framingMargin = a_margin;
+			_framedOver    = _hasFraming && _framingBlend > 0.0f;
 			_hasFraming    = false;
 
 			_unframedOffset  = _targetCamOffset;
@@ -1484,6 +1508,7 @@ namespace Camera
 
 		_framingProgress = _isFramed ? 1.0f : 0.0f;
 		_framingBlend    = _framingProgress;
+		_framedOver      = false;
 	}
 
 	// Every move eased away, as ResetMoves() does, but keeping the framing and the subject: framing measures from the session's own
@@ -1531,6 +1556,9 @@ namespace Camera
 				_heldRotate = _originalRotate;
 		} else if (!a_keep && !_framingHeld) {
 			_heldRotateEase = 0.0f;
+			// Still framed, so it's a move to another framing
+			if (_isFramed)
+				EasePartChange();
 		}
 	}
 
@@ -1620,6 +1648,7 @@ namespace Camera
 		_partEase            = 1.0f;
 		_handover.reset();
 		_hasFraming          = false;
+		_framedOver          = false;
 		_smoothScrollZoom    = 0.0f;
 		_smoothScrollFov     = 0.0f;
 		ClearFocus();
