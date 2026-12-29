@@ -2,6 +2,18 @@
 
 namespace ImGui
 {
+	// How an image is loaded, as FUCK::ImageRequest has it. With a cache path, a copy saved there earlier is loaded instead, and a
+	// new one is saved after loading
+	struct ImageOptions
+	{
+		float           scale   = 1.0f;
+		std::uint32_t   maxSize = 0;
+		bool            crop    = false;
+		FUCK::ImageMask mask    = FUCK::ImageMask::kNone;
+		ImVec4          backdrop{};
+		std::wstring    cachePath;
+	};
+
 	struct Texture
 	{
 		// Background loads report their progress here. Anything else is drawn once loaded
@@ -38,8 +50,7 @@ namespace ImGui
 
 		virtual bool Load(bool a_resizeToScreenRes = false);
 
-		// Loads at a scale, e.g. 0.25 for a thumbnail. With a cache path, a copy saved there earlier is loaded instead, and a new one is saved after loading
-		bool LoadScaled(float a_scale, std::wstring_view a_cachePath = {});
+		bool LoadWith(const ImageOptions& a_options);
 
 		// Getters
 		[[nodiscard]] const std::wstring&       GetPath() const { return path; }
@@ -55,7 +66,9 @@ namespace ImGui
 		AtomicState                            state{};
 
 	private:
-		bool LoadFile(const std::wstring& a_file, bool a_resizeToScreenRes, float a_scale);
+		bool LoadFile(const std::wstring& a_file, bool a_resizeToScreenRes, const ImageOptions& a_options);
+		bool LoadDDS(const std::wstring& a_file, const ImageOptions& a_options);
+		bool Arrange(const ImageOptions& a_options);
 		bool CreateView();
 	};
 
@@ -65,8 +78,7 @@ namespace ImGui
 		struct Request
 		{
 			std::shared_ptr<Texture> texture;
-			float                    scale = 1.0f;
-			std::wstring             cachePath;
+			ImageOptions             options;
 			bool                     urgent = false;
 		};
 

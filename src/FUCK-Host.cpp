@@ -480,11 +480,18 @@ namespace FUCK::Host
 			return nullptr;
 
 		auto texture = std::make_shared<ImGui::Texture>(SKSE::stl::utf8_to_utf16(options.path).value_or(L""));
-		const auto cachePath = options.cachePath ? SKSE::stl::utf8_to_utf16(options.cachePath).value_or(L"") : std::wstring{};
+		const ImGui::ImageOptions image{
+			.scale     = options.scale,
+			.maxSize   = options.maxSize,
+			.crop      = options.crop,
+			.mask      = options.mask,
+			.backdrop  = options.backdrop,
+			.cachePath = options.cachePath ? SKSE::stl::utf8_to_utf16(options.cachePath).value_or(L"") : std::wstring{},
+		};
 
 		if (options.background) {
-			ImGui::ImageLoader::Queue({ texture, options.scale, cachePath, options.urgent });
-		} else if (!texture->LoadScaled(options.scale, cachePath)) {
+			ImGui::ImageLoader::Queue({ texture, image, options.urgent });
+		} else if (!texture->LoadWith(image)) {
 			return nullptr;
 		}
 
