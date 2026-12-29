@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 set(NAME "FUCK" CACHE STRING "")
-set(VERSION 1.11.2)
+set(VERSION 1.12.0)
 
 # ---- Options ----
 
