@@ -1541,6 +1541,7 @@ namespace FUCK::Host
 	// Version 12
 	// ==================================================
 	static bool OpenTool_Impl(const char* pluginName, const char* toolName) { return FUCKMan::GetSingleton()->OpenTool(pluginName, toolName); }
+	static bool EaseCamera_Impl(ICameraClient* client, float seconds) { return MANAGER(Camera)->EaseView(client, seconds); }
 
 	// ==================================================
 	// CreateInterface
@@ -1944,7 +1945,8 @@ namespace FUCK::Host
 			.CheckboxGrid              = CheckboxGrid_Impl,
 
 			// Version 12
-			.OpenTool                  = OpenTool_Impl
+			.OpenTool                  = OpenTool_Impl,
+			.EaseCamera                = EaseCamera_Impl
 		};
 		return &api;
 	}

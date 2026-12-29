@@ -16,6 +16,8 @@
 
 namespace
 {
+	constexpr auto SHOWN_VIEW_AGE = std::chrono::milliseconds(500);  // how lately a view was drawn to still be eased from
+
 	// A bone that's just been rebuilt can be anywhere until its first update, which would frame a point far off and leave the camera there
 	bool IsPlaced(const RE::NiAVObject& a_bone, const RE::Actor& a_actor)
 	{
@@ -240,7 +242,6 @@ namespace Camera
 		// kStartFromView: the view on screen. A session's as it holds it, else the game's own (a conversation camera's) as the last frame
 		// drew it, as the client may already have moved the game's camera or changed its FOV to set up its base. Not when the same client
 		// showed the last frame, so one beginning again (showing someone else) cuts, even past a session its end just resumed
-		constexpr auto                  SHOWN_VIEW_AGE = std::chrono::milliseconds(500);
 		std::optional<FUCK::CameraPose> startView;
 		auto       camera    = RE::PlayerCamera::GetSingleton();
 		const bool shownLate = _shownView && std::chrono::steady_clock::now() - _shownViewAt < SHOWN_VIEW_AGE;
@@ -483,7 +484,7 @@ namespace Camera
 	{
 		Effects::Reset();
 		auto& session = *_current;
-		session.frontViewEase.reset();
+		session.viewEase.reset();
 		session.turnBack.reset();
 
 		// Remembered now, as the newer session owns the base camera until this one resumes. What it hid and its held head go on to a
@@ -894,7 +895,7 @@ namespace Camera
 		if (IsActive(a_client)) {
 			RevertNode();
 			_current->pendingPose.reset();
-			_current->frontViewEase.reset();
+			_current->viewEase.reset();
 			_current->turnBack.reset();
 			const float startFov = _current->core.GetStartFov();
 			_current->core.Reset();
@@ -967,7 +968,7 @@ namespace Camera
 		// The held third-person camera stays where it is, then follows the new subject as it followed the last
 		auto after = GetSubject();
 		if (before.get() != after) {
-			session.frontViewEase.reset();
+			session.viewEase.reset();
 			Effects::Reset();
 		}
 		if (before && after) {
@@ -1068,9 +1069,9 @@ namespace Camera
 		const bool freshView = a_afresh && session.hasFixedBase;
 		if (freshView) {
 			FUCK::CameraPose shown;
-			session.frontViewEase.reset();
+			session.viewEase.reset();
 			if (!(session.flags & FUCK::CameraSessionFlags::kInstantMoves) && GetShownView(shown))
-				session.frontViewEase = Session::FrontViewEase{ shown };
+				session.viewEase = Session::ViewEase{ shown };
 		}
 
 		RotateSubject(std::remainder(facing - *yaw, 2.0f * std::numbers::pi_v<float>) * sign);
@@ -1159,6 +1160,17 @@ namespace Camera
 			_current->turnBack.reset();
 			SetSubjectYaw(yaw);
 		}
+		return true;
+	}
+
+	// From the last frame drawn, as whatever changes the view may already have moved the camera
+	bool Manager::EaseView(FUCK::ICameraClient* a_client, float a_seconds)
+	{
+		if (!IsActive(a_client) || !IsOffsetBase(_current->base) || a_seconds <= 0.0f || (_current->flags & FUCK::CameraSessionFlags::kInstantMoves) ||
+			!_shownView || std::chrono::steady_clock::now() - _shownViewAt >= SHOWN_VIEW_AGE)
+			return false;
+
+		_current->viewEase = Session::ViewEase{ *_shownView, a_seconds };
 		return true;
 	}
 
@@ -1556,9 +1568,9 @@ namespace Camera
 		RE::NiPoint3  translate;
 		RE::NiMatrix3 rotate;
 		const bool composed = session.core.Compose(baseTranslate, baseRotate, translate, rotate);
-		if (auto& ease = session.frontViewEase; ease) {
-			constexpr float FRONT_VIEW_DURATION = 0.4f;
-			const float progress = std::clamp(ease->elapsed / FRONT_VIEW_DURATION, 0.0f, 1.0f);
+		float      fovEase  = 0.0f;
+		if (auto& ease = session.viewEase; ease) {
+			const float progress = std::clamp(ease->elapsed / ease->seconds, 0.0f, 1.0f);
 			if (progress >= 1.0f) {
 				ease.reset();
 			} else {
@@ -1573,6 +1585,14 @@ namespace Camera
 				rotate = Maths::RotationFromAngles(angle(ease->from.pitch, pitch),
 				                                  angle(ease->from.yaw, yaw), angle(ease->from.roll, roll));
 
+				// The subject's size on screen goes by the distance times the view's width, so the width's inverse is blended, which keeps
+				// them from swelling or shrinking on the way
+				session.core.ApplyFov();
+				if (const float fov = session.core.GetFov(); fov > 0.0f && ease->from.fov > 0.0f) {
+					const float width = 1.0f / std::lerp(1.0f / Maths::TanHalf(ease->from.fov), 1.0f / Maths::TanHalf(fov), blend);
+					fovEase           = Maths::FovFromTanHalf(width) - fov;
+				}
+
 				// Only the client tick advances the ease. The game can also reapply the camera between ticks.
 				ease->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
 			}
@@ -1581,9 +1601,9 @@ namespace Camera
 
 		// The FOV with the view it's for, as it may have been held back earlier this frame till the framing could be measured, or a pose
 		// has just landed with its own
-		session.core.ApplyFov();
+		session.core.ApplyFov(fovEase);
 		session.client->OnCameraFinalPosition(translate);
-		if (!composed && !session.hasFixedBase && session.tilt == 0.0f && translate == composedAt)
+		if (!composed && !session.viewEase && !session.hasFixedBase && session.tilt == 0.0f && translate == composedAt)
 			return;
 
 		session.nodeOriginalTranslate = node->local.translate;
@@ -1828,7 +1848,7 @@ namespace Camera
 
 		// Offset bases land on it at the next update, solved against the base as it is then
 		if (IsOffsetBase(_current->base)) {
-			_current->frontViewEase.reset();
+			_current->viewEase.reset();
 			_current->pendingPose      = *a_pose;
 			_current->pendingPoseEases = false;
 			return true;

@@ -60,13 +60,14 @@ namespace Camera
 		RE::NiMatrix3 fixedRotate;
 		RE::NiPoint3  fixedSubjectPos;  // where the subject stood then, so the held camera moves with it (see HeldTranslate)
 		bool          hasFixedBase = false;
-		// The last displayed pose, eased into the new front view when a subject turns after stopping
-		struct FrontViewEase
+		// The last displayed pose, eased from to wherever the camera is now, as a subject turns after stopping or the client asks (EaseView)
+		struct ViewEase
 		{
 			FUCK::CameraPose from;
+			float            seconds = 0.4f;
 			float            elapsed = 0.0f;
 		};
-		std::optional<FrontViewEase> frontViewEase;
+		std::optional<ViewEase> viewEase;
 		bool          turnsHeading = false;  // see TurnsHeading()
 
 		// The game camera's own look round the player before it was turned to the view, put back after (see MatchMovementToView)
@@ -167,6 +168,7 @@ namespace Camera
 		bool GetView(const FUCK::ICameraClient* a_client, FUCK::CameraView* a_view);
 		bool SetView(FUCK::ICameraClient* a_client, const FUCK::CameraView* a_view, bool a_eased);
 		bool SetSubjectYaw(FUCK::ICameraClient* a_client, float a_yaw, bool a_eased);
+		bool EaseView(FUCK::ICameraClient* a_client, float a_seconds);
 		void ForgetCamera(std::string_view a_context);  // what kRememberCamera kept in a context
 		bool IsBodyFramed(const FUCK::ICameraClient* a_client) const;
 

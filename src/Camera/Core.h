@@ -145,13 +145,14 @@ namespace Camera
 		// The FOV the session opens at, and the reset gesture goes back to, rather than the player's
 		void  SetStartFov(float a_fov);
 		float GetStartFov() const { return _startFovOffset != 0.0f ? _baseFov + _startFovOffset : 0.0f; }
+		float GetFov() const { return _baseFov > 0.0f ? _baseFov + _fovOffset : 0.0f; }  // 0 until it's known
 		float GetAppliedFov() const { return _baseFov > 0.0f ? _baseFov + _appliedFovOffset : 0.0f; }  // the FOV last given to the game, 0 before any
 
 		// Puts the player's FOV back for the session taking over, and keeps the offsets to carry on from when resumed
 		void Pause();
 
 		// Sets the session's FOV again, for after the game's update, where another mod may have changed it
-		void ApplyFov();
+		void ApplyFov(float a_change = 0.0f);  // a_change on top, for a view easing in
 		void SetFovModifier(float a_offset);
 
 		void SetZoomAcceleration(bool a_enabled) { _zoomAccelEnabled = a_enabled; }

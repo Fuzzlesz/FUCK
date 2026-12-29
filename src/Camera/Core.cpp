@@ -682,7 +682,7 @@ namespace Camera
 		_fovOffset   = std::lerp(_fovOffset,   _targetFovOffset,   t);
 	}
 
-	void Core::ApplyFov()
+	void Core::ApplyFov(float a_change)
 	{
 		auto camera = RE::PlayerCamera::GetSingleton();
 		if (!camera)
@@ -699,8 +699,8 @@ namespace Camera
 		// the view: whatever it moves worldFOV by, the modifier takes back
 		if (_baseFov != 0.0f) {
 			const float drift = (_baseFov - _baseModifier) - camera->GetRuntimeData2().worldFOV;
-			SetFovModifier(_fovOffset + drift);
-			_appliedFovOffset = _fovOffset;
+			SetFovModifier(_fovOffset + a_change + drift);
+			_appliedFovOffset = _fovOffset + a_change;
 		}
 	}
 
