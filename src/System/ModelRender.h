@@ -34,6 +34,9 @@ namespace ModelRender
 
 	void Queue(Request a_request);
 
+	// Whether a caller's MeshDraw is one this version can take, from the first with a size on
+	constexpr bool KnowsMeshDraw(std::uint32_t a_size) { return a_size >= offsetof(FUCK::MeshDraw, surface) && a_size <= sizeof(FUCK::MeshDraw); }
+
 	void OnFrame(ID3D11Device* a_device, ID3D11DeviceContext* a_context);
 
 	// A caller's own meshes drawn at once with the same look, for FUCK::DrawMeshes(). On the render thread only, and refused off it once

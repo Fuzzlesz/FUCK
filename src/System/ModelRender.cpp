@@ -287,6 +287,9 @@ namespace ModelRender
 		// Pictures drawn a frame, taken one at a time until this long has gone, as each waits on the GPU
 		constexpr auto kFrameBudget = std::chrono::milliseconds(4);
 
+		// How much of the key light hair and the like take off the face under them
+		constexpr float kPortraitShadow = 0.45f;
+
 		// The one being read off its model, which can take a few frames
 		struct Reading
 		{
@@ -338,11 +341,8 @@ namespace ModelRender
 					LeftOut(shape.name, decoded.error().text, a_request);
 					continue;
 				}
-				// Not the Upload() that checks each texture's device, as another plugin can wrap it, and then the game's own are refused
-				render::Mesh mesh;
-				static_cast<render::Material&>(mesh) = decoded->material;
-				if (render::Upload(a_device, decoded->geometry, mesh)) {
-					meshes.push_back(std::move(mesh));
+				if (auto mesh = render::Upload(a_device, *decoded)) {
+					meshes.push_back(std::move(*mesh));
 					replaced += decoded->usedSource;
 				} else {
 					LeftOut(shape.name, "its buffers couldn't be made", a_request);
@@ -369,10 +369,12 @@ namespace ModelRender
 			render::Image image;
 			if (bounds) {
 				const render::Camera camera{ .yaw = a_request.yaw, .pitch = a_request.pitch, .margin = a_request.margin };
-				const render::Scene  scene{
+				auto                 light = render::PortraitLight(camera);
+				light.shadow = kPortraitShadow;
+				const render::Scene scene{
 					.meshes      = meshes,
 					.view        = render::Frame(*bounds, camera),
-					.light       = render::PortraitLight(camera),
+					.light       = light,
 					.grade       = render::PORTRAIT_GRADE,
 					.transparent = a_request.transparent,
 				};
@@ -481,6 +483,9 @@ namespace ModelRender
 		a_out.glow             = look->glow.Get();
 		a_out.emissiveStrength = look->emissiveStrength;
 		Copy(look->emissive, a_out.emissive);
+		a_out.surface        = look->surface.Get();
+		a_out.roughnessScale = look->truePbr ? std::max(look->roughnessScale, 0.01f) : 0.0f;
+		a_out.specularLevel  = look->specularLevel;
 		a_out.envMap         = look->envMap.Get();
 		a_out.envMask        = look->envMask.Get();
 		a_out.envMaskInAlpha = look->envMaskInAlpha;
@@ -512,10 +517,9 @@ namespace ModelRender
 		if (!device || !context || !a_request.meshes || a_request.meshCount == 0 || !a_request.rgba || a_request.pixels == 0 || a_request.pixels > 4096)
 			return false;
 
-		// Stepped through by the caller's own size, so a later MeshDraw's options don't throw an older caller's array out. A size this
-		// version never had isn't a MeshDraw it knows, e.g. one built before MeshDraw carried its size
+		// Stepped through by the caller's own size, so a later MeshDraw's options don't throw an older caller's array out
 		const std::uint32_t stride = a_request.meshes[0].size;
-		if (stride != sizeof(FUCK::MeshDraw)) {
+		if (!KnowsMeshDraw(stride)) {
 			static std::once_flag said;
 			std::call_once(said, [stride] { logger::warn("DrawMeshes: a MeshDraw of {} bytes isn't one this FUCK knows, so refused", stride); });
 			return false;
@@ -559,6 +563,10 @@ namespace ModelRender
 			mesh.glow             = Share<View>(in.glow);
 			mesh.emissive         = { in.emissive[0], in.emissive[1], in.emissive[2] };
 			mesh.emissiveStrength = in.emissiveStrength;
+			mesh.surface          = Share<View>(in.surface);
+			mesh.truePbr          = in.roughnessScale > 0.0f;
+			mesh.roughnessScale   = in.roughnessScale;
+			mesh.specularLevel    = in.specularLevel;
 			mesh.envMap           = Share<View>(in.envMap);
 			mesh.envMask          = Share<View>(in.envMask);
 			mesh.envMaskInAlpha   = in.envMaskInAlpha;
@@ -576,10 +584,20 @@ namespace ModelRender
 		if (meshes.empty())
 			return false;
 
+		// The shadow is fitted to the meshes' bounds. All the same, so blended ones keep the order given
+		if (a_request.shadow > 0.0f && a_request.boundsMin[2] < a_request.boundsMax[2]) {
+			for (auto& mesh : meshes) {
+				std::ranges::copy(a_request.boundsMin, mesh.min.begin());
+				std::ranges::copy(a_request.boundsMax, mesh.max.begin());
+				mesh.hasBounds = true;
+			}
+		}
+
 		render::Scene scene{ .meshes = meshes };
 		std::memcpy(&scene.view.viewProj, a_request.viewProj, sizeof(scene.view.viewProj));
 		scene.view.eye        = { a_request.eye[0], a_request.eye[1], a_request.eye[2] };
 		scene.light.direction = { a_request.lightDir[0], a_request.lightDir[1], a_request.lightDir[2] };
+		scene.light.shadow    = a_request.shadow;
 		scene.grade           = { .exposure = a_request.exposure, .saturation = a_request.saturation, .contrast = a_request.contrast };
 		scene.transparent     = a_request.transparent;
 		scene.backdropLift    = a_request.backdropLift;

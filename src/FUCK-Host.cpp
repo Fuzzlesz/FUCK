@@ -1487,8 +1487,8 @@ namespace FUCK::Host
 	static bool ReadMeshMaterial_Impl(void* shaderProperty, void* alphaProperty, FUCK::MeshDraw* out)
 	{
 		// Read into one of this version's own and handed back as far as the caller's reaches, so a later MeshDraw's options never write
-		// past an older caller's. A size this version never had isn't a MeshDraw it knows, e.g. one built before MeshDraw carried its size
-		if (!shaderProperty || !out || out->size != sizeof(FUCK::MeshDraw))
+		// past an older caller's
+		if (!shaderProperty || !out || !ModelRender::KnowsMeshDraw(out->size))
 			return false;
 
 		FUCK::MeshDraw local;
