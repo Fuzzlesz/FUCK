@@ -262,6 +262,7 @@ namespace Camera
 		// rather than swinging round to whatever it was looking at (a merchant, held through the barter menu). Decided as the session begins
 		bool TurnsHeading() const { return _current && _current->turnsHeading; }
 
+		float EvenStep(float a_interval);
 		void RunControls(float a_interval);
 		void LandIfInstant();  // kInstantMoves, after a move the client asked for
 		void UpdateEffects(float a_interval);
@@ -311,6 +312,7 @@ namespace Camera
 
 		bool  _isUpdating     = false;  // inside the client's OnCameraUpdate(), the only time MoveCamera() applies
 		float _updateInterval = 0.0f;
+		float _step           = 1.0f / 60.0f;  // seconds a frame, averaged (EvenStep)
 
 		// The client's last control state, read by the input hook between frames
 		bool _inputAllowed  = true;

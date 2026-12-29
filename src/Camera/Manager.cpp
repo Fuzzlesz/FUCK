@@ -1467,10 +1467,25 @@ namespace Camera
 		}
 	}
 
+	// The game times its frames in whole milliseconds, which at a high frame rate steps the camera unevenly from one to the next. Averaged,
+	// the steps are even and still add up to the same time. Kept between sessions, as a menu's first frame is often a long one
+	float Manager::EvenStep(float a_interval)
+	{
+		constexpr float AVERAGE_RATE = 0.1f;
+		constexpr float MAX_STEP     = 0.1f;
+
+		if (a_interval <= 0.0f)
+			return a_interval;
+		_step = std::lerp(_step, std::min(a_interval, MAX_STEP), AVERAGE_RATE);
+		return _step;
+	}
+
 	void Manager::Update(FUCK::ICameraClient* a_client, float a_interval)
 	{
 		if (!IsActive(a_client) || !IsOffsetBase(_current->base))
 			return;
+
+		a_interval = EvenStep(a_interval);
 
 		// SmoothCam refuses while another plugin has the camera (a conversation camera still letting go as the session begins), so it's asked
 		// each frame until it's given, as SmoothCam places the camera itself till then
@@ -1728,7 +1743,7 @@ namespace Camera
 
 		// Real time, as the session may have frozen the game's
 		auto  timer    = RE::BSTimer::GetSingleton();
-		float interval = timer ? timer->realTimeDelta : 0.0f;
+		float interval = EvenStep(timer ? timer->realTimeDelta : 0.0f);
 
 		HoldHead();
 		RunControls(interval);
