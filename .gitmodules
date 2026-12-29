@@ -5,3 +5,6 @@
 [submodule "src/API"]
 	path = src/API
 	url = https://github.com/Fuzzlesz/FUCK_API
+[submodule "extern/skyrim-render-core"]
+	path = extern/skyrim-render-core
+	url = https://github.com/Wuerfelhusten/skyrim-render-core

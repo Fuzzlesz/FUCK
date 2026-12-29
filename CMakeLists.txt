@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 set(NAME "FUCK" CACHE STRING "")
 set(VERSION 1.11.2)
 
@@ -141,6 +141,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(ImGuiVRHelper)
 
+# Draws the model renders, see src/System/ModelRender.cpp
+add_subdirectory(extern/skyrim-render-core)
+
 # ---- Add source files ----
 
 include(cmake/headerlist.cmake)
@@ -214,6 +217,8 @@ target_link_libraries(
 		ImGuiVRHelper::api
 		nlohmann_json::nlohmann_json
 )
+
+render_core_add_game_layer(${PROJECT_NAME} COMMONLIB ${CommonLibName}::${CommonLibName})
 
 target_precompile_headers(
 	${PROJECT_NAME}
