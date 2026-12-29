@@ -338,11 +338,14 @@ namespace ModelRender
 					LeftOut(shape.name, decoded.error().text, a_request);
 					continue;
 				}
-				if (auto mesh = render::Upload(a_device, *decoded)) {
-					meshes.push_back(std::move(*mesh));
+				// Not the Upload() that checks each texture's device, as another plugin can wrap it, and then the game's own are refused
+				render::Mesh mesh;
+				static_cast<render::Material&>(mesh) = decoded->material;
+				if (render::Upload(a_device, decoded->geometry, mesh)) {
+					meshes.push_back(std::move(mesh));
 					replaced += decoded->usedSource;
 				} else {
-					LeftOut(shape.name, "couldn't upload it", a_request);
+					LeftOut(shape.name, "its buffers couldn't be made", a_request);
 				}
 			}
 			if (replaced)
