@@ -649,8 +649,10 @@ namespace Camera
 		if (!_host.GetBodyPoints(body))
 			return;
 
-		const auto         anchor = _host.GetAnchor().value_or(_originalTranslate);
-		const RE::NiPoint3 moved  = body.centre - anchor - _framingPivotDeltaTo;
+		// Not up or down, as turning doesn't move it that way, only their breathing since it was framed, which would jump as a turn begins
+		const auto   anchor       = _host.GetAnchor().value_or(_originalTranslate);
+		RE::NiPoint3 moved        = body.centre - anchor - _framingPivotDeltaTo;
+		moved.z                   = 0.0f;
 		_framingPivotDeltaTo      = _framingPivotDeltaTo + moved;
 		_framingPivotDelta        = _framingPivotDelta + moved;
 		_framingCamDeltaTo        = _framingCamDeltaTo + moved;
