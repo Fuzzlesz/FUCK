@@ -143,7 +143,7 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 	});
 	MANAGER(Camera)->LoadSettings();
 
-	SKSE::AllocTrampoline(14 * 5);
+	SKSE::AllocTrampoline(14 * 6);
 	Hooks::Install();
 	ImGui::Renderer::Install();
 

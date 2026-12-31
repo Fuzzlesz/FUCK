@@ -70,6 +70,18 @@ namespace
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
 
+	// The player camera's update, in any state. Other mods hook this call too
+	struct PlayerCameraUpdate
+	{
+		static void thunk(RE::TESCamera* a_this)
+		{
+			MANAGER(Camera)->OnCameraUpdating();
+			func(a_this);
+			MANAGER(Camera)->OnCameraUpdated();
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+	};
+
 	// The player's animation update, which sets the bones everything on them is then placed from. A subject pose goes on straight after,
 	// so what hangs from the posed bones, e.g. a spell's art in a raised hand, gives off its particles from the pose, not from where the
 	// animation had the hand
@@ -109,6 +121,18 @@ namespace
 		return ::Settings::Core.GetConfigDirectory() + "camera.ini";
 	}
 
+	void UpdateCameraNode(RE::NiNode* a_node)
+	{
+		RE::NiUpdateData ctx;
+		a_node->Update(ctx);
+
+		// The node's update doesn't cover the world to screen matrix
+		if (auto* worldCam = RE::Main::WorldRootCamera()) {
+			static REL::Relocation<void (*)(RE::NiCamera*)> updateWorldToScreen{ RELOCATION_ID(69271, 70641) };
+			updateWorldToScreen(worldCam);
+		}
+	}
+
 	// Who a session shows, the player when it was given no subject
 	RE::Actor* ShownBy(const Camera::Session& a_session)
 	{
@@ -121,6 +145,30 @@ namespace
 		if (a_session.context.empty())
 			return "(unnamed)";
 		return a_session.context;
+	}
+
+	// Blends from one view to another, and returns the change in FOV
+	float BlendView(const FUCK::CameraPose& a_from, float a_progress, RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, float a_fov)
+	{
+		namespace Maths = Camera::Maths;
+
+		const float blend = a_progress * a_progress * (3.0f - 2.0f * a_progress);
+		a_translate       = a_from.position + (a_translate - a_from.position) * blend;
+
+		float pitch, yaw, roll;
+		Maths::AnglesFromRotation(a_rotate, pitch, yaw, roll);
+		const auto angle = [blend](float a_start, float a_end) {
+			return a_start + std::remainder(a_end - a_start, 2.0f * std::numbers::pi_v<float>) * blend;
+		};
+		a_rotate = Maths::RotationFromAngles(angle(a_from.pitch, pitch), angle(a_from.yaw, yaw), angle(a_from.roll, roll));
+
+		if (a_fov <= 0.0f || a_from.fov <= 0.0f)
+			return 0.0f;
+
+		// The subject's size on screen goes by the distance times the view's width, so the width's inverse is blended, which keeps
+		// them from swelling or shrinking on the way
+		const float width = 1.0f / std::lerp(1.0f / Maths::TanHalf(a_from.fov), 1.0f / Maths::TanHalf(a_fov), blend);
+		return Maths::FovFromTanHalf(width) - a_fov;
 	}
 
 	// KBM/GP speeds use different units, so each maps to a shared 1-20 display with the default at 10
@@ -150,6 +198,11 @@ namespace Camera
 		stl::write_vfunc<RE::ThirdPersonState,  ThirdPersonUpdate<RE::ThirdPersonState>>(updateIdx);
 		stl::write_vfunc<RE::HorseCameraState,  ThirdPersonUpdate<RE::HorseCameraState>>(updateIdx);
 		stl::write_vfunc<RE::DragonCameraState, ThirdPersonUpdate<RE::DragonCameraState>>(updateIdx);
+
+		if (!REL::Module::IsVR()) {
+			REL::Relocation<std::uintptr_t> update{ RELOCATION_ID(49852, 50784), 0x1A6 };
+			stl::write_thunk_call<PlayerCameraUpdate>(update.address());
+		}
 
 		logger::info("Installed Third-Person Camera Hook");
 	}
@@ -207,6 +260,8 @@ namespace Camera
 
 		if (!opts.client)
 			return false;
+
+		StopEaseOut();
 
 		// The same client beginning again starts over, without being told it was taken over
 		if (auto existing = Find(opts.client)) {
@@ -1166,11 +1221,21 @@ namespace Camera
 	// From the last frame drawn, as whatever changes the view may already have moved the camera
 	bool Manager::EaseView(FUCK::ICameraClient* a_client, float a_seconds)
 	{
-		if (!IsActive(a_client) || !IsOffsetBase(_current->base) || a_seconds <= 0.0f || (_current->flags & FUCK::CameraSessionFlags::kInstantMoves) ||
-			!_shownView || std::chrono::steady_clock::now() - _shownViewAt >= SHOWN_VIEW_AGE)
+		if (!a_client || a_seconds <= 0.0f || !_shownView || std::chrono::steady_clock::now() - _shownViewAt >= SHOWN_VIEW_AGE)
+			return false;
+
+		// No session, so ease to the game's camera
+		if (_sessions.empty())
+			return StartEaseOut(a_seconds);
+
+		if (!IsActive(a_client) || !IsOffsetBase(_current->base) || (_current->flags & FUCK::CameraSessionFlags::kInstantMoves))
 			return false;
 
 		_current->viewEase = Session::ViewEase{ *_shownView, a_seconds };
+
+		// Applied now, so the next frame doesn't show the end of the ease
+		if (_current->hasFixedBase && IsBaseReady(*_current))
+			ApplyNode();
 		return true;
 	}
 
@@ -1574,24 +1639,8 @@ namespace Camera
 			if (progress >= 1.0f) {
 				ease.reset();
 			} else {
-				const float blend = progress * progress * (3.0f - 2.0f * progress);
-				translate = ease->from.position + (translate - ease->from.position) * blend;
-
-				float pitch, yaw, roll;
-				Maths::AnglesFromRotation(rotate, pitch, yaw, roll);
-				const auto angle = [blend](float a_from, float a_to) {
-					return a_from + std::remainder(a_to - a_from, 2.0f * std::numbers::pi_v<float>) * blend;
-				};
-				rotate = Maths::RotationFromAngles(angle(ease->from.pitch, pitch),
-				                                  angle(ease->from.yaw, yaw), angle(ease->from.roll, roll));
-
-				// The subject's size on screen goes by the distance times the view's width, so the width's inverse is blended, which keeps
-				// them from swelling or shrinking on the way
 				session.core.ApplyFov();
-				if (const float fov = session.core.GetFov(); fov > 0.0f && ease->from.fov > 0.0f) {
-					const float width = 1.0f / std::lerp(1.0f / Maths::TanHalf(ease->from.fov), 1.0f / Maths::TanHalf(fov), blend);
-					fovEase           = Maths::FovFromTanHalf(width) - fov;
-				}
+				fovEase = BlendView(ease->from, progress, translate, rotate, session.core.GetFov());
 
 				// Only the client tick advances the ease. The game can also reapply the camera between ticks.
 				ease->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
@@ -1622,23 +1671,25 @@ namespace Camera
 
 	void Manager::RevertNode()
 	{
-		if (!_current)
-			return;
+		if (_current)
+			RevertNode(*_current);
+	}
 
-		auto& session = *_current;
-		const auto* appliedRoot = std::exchange(session.nodeModifiedRoot, nullptr);
+	void Manager::RevertNode(Session& a_session)
+	{
+		const auto* appliedRoot = std::exchange(a_session.nodeModifiedRoot, nullptr);
 		auto* camera = RE::PlayerCamera::GetSingleton();
 		auto* node   = camera ? camera->cameraRoot.get() : nullptr;
 		if (!appliedRoot || node != appliedRoot)
 			return;
 
 		// The engine can replace position and rotation separately during a camera transition.
-		const bool restorePosition = node->local.translate == session.nodeAppliedTranslate;
-		const bool restoreRotation = node->local.rotate == session.nodeAppliedRotate;
+		const bool restorePosition = node->local.translate == a_session.nodeAppliedTranslate;
+		const bool restoreRotation = node->local.rotate == a_session.nodeAppliedRotate;
 		if (restorePosition)
-			node->local.translate = session.nodeOriginalTranslate;
+			node->local.translate = a_session.nodeOriginalTranslate;
 		if (restoreRotation)
-			node->local.rotate = session.nodeOriginalRotate;
+			node->local.rotate = a_session.nodeOriginalRotate;
 		if (restorePosition || restoreRotation) {
 			RE::NiUpdateData ctx;
 			node->Update(ctx);
@@ -1662,6 +1713,95 @@ namespace Camera
 
 		// The animation has just set the bones again for this frame
 		ApplySubjectPose(0.0f);
+	}
+
+	bool Manager::StartEaseOut(float a_seconds)
+	{
+		// The camera update hook isn't installed in VR
+		if (REL::Module::IsVR())
+			return false;
+
+		StopEaseOut();
+		_easeOut           = std::make_unique<Session>(*this);
+		_easeOut->viewEase = Session::ViewEase{ *_shownView, a_seconds };
+		ApplyEaseOut(0.0f);
+		return _easeOut != nullptr;
+	}
+
+	// Follows the game's camera, so the player can still move and look around
+	void Manager::ApplyEaseOut(float a_interval)
+	{
+		auto camera = RE::PlayerCamera::GetSingleton();
+		auto node   = camera ? camera->cameraRoot.get() : nullptr;
+		auto state  = camera ? camera->currentState.get() : nullptr;
+		auto& ease  = *_easeOut->viewEase;
+		ease.elapsed += a_interval;
+
+		// Don't ease into first person, killcams, or the free camera
+		if (!node || !state || ease.elapsed >= ease.seconds || state->id == RE::CameraState::kFirstPerson ||
+			state->id == RE::CameraState::kVATS || state->id == RE::CameraState::kFree) {
+			StopEaseOut();
+			return;
+		}
+
+		auto& session                 = *_easeOut;
+		session.nodeOriginalTranslate = node->local.translate;
+		session.nodeOriginalRotate    = node->local.rotate;
+
+		session.core.ApplyFov();
+		session.core.ApplyFov(BlendView(ease.from, ease.elapsed / ease.seconds, node->local.translate, node->local.rotate, session.core.GetFov()));
+
+		// The game's camera can jump for one frame as its state changes, so skip that frame
+		if (std::exchange(_easeOutState, state->id) != state->id && ease.elapsed > 0.0f) {
+			node->local.translate = session.nodeAppliedTranslate;
+			node->local.rotate    = session.nodeAppliedRotate;
+		}
+
+		session.nodeAppliedTranslate = node->local.translate;
+		session.nodeAppliedRotate    = node->local.rotate;
+		session.nodeModifiedRoot     = node;
+		UpdateCameraNode(node);
+	}
+
+	void Manager::StopEaseOut()
+	{
+		if (!_easeOut)
+			return;
+
+		RevertNode(*_easeOut);
+		_easeOut->core.Reset();
+		_easeOut.reset();
+	}
+
+	// Undo the ease before the game updates its camera
+	void Manager::OnCameraUpdating()
+	{
+		if (_easeOut)
+			RevertNode(*_easeOut);
+	}
+
+	// Runs the ease, or puts a held camera back if something moved it
+	void Manager::OnCameraUpdated()
+	{
+		if (_easeOut) {
+			auto timer = RE::BSTimer::GetSingleton();
+			ApplyEaseOut(EvenStep(timer ? timer->realTimeDelta : 0.0f));
+			return;
+		}
+
+		if (!_current || !_current->hasFixedBase || !IsBaseReady(*_current))
+			return;
+
+		auto& session = *_current;
+		auto* camera  = RE::PlayerCamera::GetSingleton();
+		auto* node    = camera ? camera->cameraRoot.get() : nullptr;
+		if (!node || session.nodeModifiedRoot != node ||
+			(node->local.translate == session.nodeAppliedTranslate && node->local.rotate == session.nodeAppliedRotate))
+			return;
+
+		node->local.translate = session.nodeAppliedTranslate;
+		node->local.rotate    = session.nodeAppliedRotate;
+		UpdateCameraNode(node);
 	}
 
 	// With the game running (Skyrim Souls), the player walks the way the game's own camera looks, which the held view has left behind. Its

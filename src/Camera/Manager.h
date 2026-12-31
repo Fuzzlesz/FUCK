@@ -189,6 +189,8 @@ namespace Camera
 
 		// kThirdPerson: called after the third-person camera's own update, which only runs while time does
 		void OnThirdPersonUpdate(RE::ThirdPersonState* a_state);
+		void OnCameraUpdating();                     // before the player camera's update
+		void OnCameraUpdated();                      // after it
 		void OnSubjectAnimated(RE::Actor* a_actor);  // after the player's animation update, to pose them before the scene's placed
 		void MatchMovementToView(RE::ThirdPersonState* a_state);
 		void TurnPlayerToView(float a_interval);
@@ -275,6 +277,10 @@ namespace Camera
 		void RestoreSubjectPose(Session& a_session);
 		void ApplyNode(float a_interval = 0.0f);
 		void RevertNode();
+		void RevertNode(Session& a_session);
+		bool StartEaseOut(float a_seconds);  // ease to the game's camera
+		void ApplyEaseOut(float a_interval);
+		void StopEaseOut();
 		void UpdatePresetHotkeys(bool a_allowed);
 		bool CapturePreset(bool a_withSubject, Preset& a_preset);
 		bool ApplyPreset(const Preset& a_preset);
@@ -310,7 +316,9 @@ namespace Camera
 		Config _config;
 
 		std::vector<std::unique_ptr<Session>> _sessions;            // oldest first. The last is current unless it's waiting to resume
-		Session*                              _current = nullptr;  // the running session, if any
+		Session*                              _current = nullptr;   // the running session, if any
+		std::unique_ptr<Session>              _easeOut;             // easing to the game's camera, with no client
+		RE::CameraState                       _easeOutState{};      // the game camera's state last frame
 
 		bool  _isUpdating     = false;  // inside the client's OnCameraUpdate(), the only time MoveCamera() applies
 		float _updateInterval = 0.0f;
