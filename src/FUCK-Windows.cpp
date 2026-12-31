@@ -297,6 +297,12 @@ static ImVec2 CornerOf(const ImVec2& a_min, const ImVec2& a_max, int a_index)
 	return { a_index == 1 || a_index == 2 ? a_max.x : a_min.x, a_index >= 2 ? a_max.y : a_min.y };
 }
 
+// A right-anchored window's right edge, on screen. It's saved from the left, so a spot from a wider screen can be past this one's edge
+static float VisibleRight(const WindowState& a_state)
+{
+	return std::min(a_state.pos.x, ImGui::GetIO().DisplaySize.x);
+}
+
 // Places the body so its pinned corner sits on the pin, at the body's current size and angle.
 // Rounded to whole pixels, as ImGui snaps the window to a pixel anyway, and a fractional pos would leave the body off-pixel
 static void PinBodyCorner(WindowState& a_state, float a_rotation)
@@ -395,8 +401,11 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 	// Drag from any empty part of the window. Items and handles keep their clicks
 	bool onHandle = a_state.resize.hovered || a_state.rotate.hovered;
 	bool canDrag  = hovered && !busy && !onHandle && !ImGui::IsAnyItemHovered();
-	if (canDrag && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	if (canDrag && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
 		a_state.dragging = true;
+		if (a_state.anchorRight)
+			a_state.pos.x = VisibleRight(a_state);
+	}
 
 	if (a_state.dragging) {
 		if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
@@ -412,7 +421,7 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 
 	float nx = 0.0f, ny = 0.0f;
 	if (!a_state.dragging && FUCK::WASDNudge(nx, ny, hovered)) {
-		a_state.pos.x += nx * res;
+		a_state.pos.x = (a_state.anchorRight ? VisibleRight(a_state) : a_state.pos.x) + nx * res;
 		a_state.pos.y += ny * res;
 		a_state.hasLoadedPos = true;
 		SaveWorkspace();
@@ -575,7 +584,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				winState.pos = win->GetDefaultPos();
 
 			// Last frame's width places a right-anchored window. The margin keeps the content where it was
-			float  left   = anchorRight ? winState.pos.x - winState.bodySize.x : winState.pos.x;
+			float  left   = anchorRight ? VisibleRight(winState) - winState.bodySize.x : winState.pos.x;
 			ImVec2 winPos = { left - editMargin.x, winState.pos.y - editMargin.y };
 			FUCK::SetNextWindowPos(winPos, ImGuiCond_Always);
 		} else if (!isCustomPos) {
