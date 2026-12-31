@@ -1,6 +1,6 @@
+#include "FUCK-Windows.h"
 #include "FUCK-Host.h"
 #include "FUCK-Man.h"
-#include "FUCK-Windows.h"
 
 #include "ImGui/Audio.h"
 #include "ImGui/IconsFonts.h"
@@ -184,7 +184,7 @@ void FUCKMan::DrawClosingWindows(ImDrawData* a_drawData)
 				vtx.pos         = copy.places[i] + shift;
 			}
 			for (int i = 0; i < copy.list->CmdBuffer.Size && i < static_cast<int>(copy.clips.size()); ++i) {
-				const ImVec4& clip              = copy.clips[i];
+				const ImVec4& clip               = copy.clips[i];
 				copy.list->CmdBuffer[i].ClipRect = ImVec4(clip.x + shift.x, clip.y + shift.y, clip.z + shift.x, clip.w + shift.y);
 			}
 			a_drawData->AddDrawList(copy.list);
@@ -434,7 +434,6 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 	};
 
 	for (auto* win : _windows) {
- 
 		// --- Setup & State ---
 		std::string key      = std::format("{}|{}", win->PluginName(), win->Id());
 		auto&       winState = s_windowStates[key];
@@ -672,7 +671,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			if (editable && autoResize) {
 				ImGuiWindow* window = ImGui::GetCurrentWindow();
 				fullSize            = { window->ContentSizeIdeal.x + window->WindowPadding.x * 2.0f + window->DecoOuterSizeX1 + window->DecoOuterSizeX2,
-							   window->ContentSizeIdeal.y + window->WindowPadding.y * 2.0f + window->DecoOuterSizeY1 + window->DecoOuterSizeY2 };
+					window->ContentSizeIdeal.y + window->WindowPadding.y * 2.0f + window->DecoOuterSizeY1 + window->DecoOuterSizeY2 };
 			}
 
 			if (editable) {
@@ -781,9 +780,9 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 
 				// The title's drawn, not laid out, so auto-sized windows don't account for it. Without this, they could cut it off
 				if (autoResize) {
-					const float  titleW = baseFont->CalcTextSizeA(a_m.titleFontSize, FLT_MAX, 0.0f, title).x;
-					const float  needed = cornerInset + iconW + titleW + a_m.titleH + a_m.headerPadding + cornerInset;
-					ImGuiWindow* window = ImGui::GetCurrentWindow();
+					const float  titleW       = baseFont->CalcTextSizeA(a_m.titleFontSize, FLT_MAX, 0.0f, title).x;
+					const float  needed       = cornerInset + iconW + titleW + a_m.titleH + a_m.headerPadding + cornerInset;
+					ImGuiWindow* window       = ImGui::GetCurrentWindow();
 					window->DC.CursorMaxPos.x = std::max(window->DC.CursorMaxPos.x, window->Pos.x + needed);
 				}
 
@@ -806,8 +805,8 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 
 					ImVec2 btnScreenPos = ImGui::GetItemRectMin();
 					ImVec2 textPos      = {
-                        btnScreenPos.x + (btnSize - textSize.x) * 0.5f,
-                        btnScreenPos.y + (btnSize - textSize.y) * 0.5f + (1.0f * a_m.uiScale)
+						btnScreenPos.x + (btnSize - textSize.x) * 0.5f,
+						btnScreenPos.y + (btnSize - textSize.y) * 0.5f + (1.0f * a_m.uiScale)
 					};
 
 					ImU32 xColor = ImGui::IsItemHovered() ? ImGui::GetColorU32(ImGuiCol_Text) : ImGui::GetColorU32(ImGuiCol_TextDisabled);

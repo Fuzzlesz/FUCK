@@ -165,7 +165,7 @@ namespace ImGui
 			if (gap >= a_r)
 				continue;
 
-			const float reach    = std::sqrt(a_r * a_r - gap * gap);
+			const float reach   = std::sqrt(a_r * a_r - gap * gap);
 			a_track.Min[a_axis] = std::max(a_track.Min[a_axis], std::ceil(a_outer.Min[a_axis] + reach));
 			a_track.Max[a_axis] = std::min(a_track.Max[a_axis], std::floor(a_outer.Max[a_axis] - reach));
 		}
@@ -205,14 +205,15 @@ namespace ImGui
 		const float scrollMax = std::max(1.0f, contents - visible);
 		const float ratio     = ImSaturate(a_window->Scroll[a_axis] / scrollMax);
 
-		ImRect grab        = bb;
-		grab.Min[a_axis]   = bb.Min[a_axis] + ratio * (trackLen - grabLen);
-		grab.Max[a_axis]   = grab.Min[a_axis] + grabLen;
+		ImRect grab      = bb;
+		grab.Min[a_axis] = bb.Min[a_axis] + ratio * (trackLen - grabLen);
+		grab.Max[a_axis] = grab.Min[a_axis] + grabLen;
 
-		const ImGuiID id      = GetWindowScrollbarID(a_window, a_axis);
-		const bool    held    = g.ActiveId == id;
-		const bool    hovered = g.HoveredId == id || (g.ActiveId == 0 && g.HoveredWindow == a_window && full.Contains(g.IO.MousePos));
-		const ImGuiCol col    = held ? ImGuiCol_ScrollbarGrabActive : hovered ? ImGuiCol_ScrollbarGrabHovered : ImGuiCol_ScrollbarGrab;
+		const ImGuiID  id      = GetWindowScrollbarID(a_window, a_axis);
+		const bool     held    = g.ActiveId == id;
+		const bool     hovered = g.HoveredId == id || (g.ActiveId == 0 && g.HoveredWindow == a_window && full.Contains(g.IO.MousePos));
+		const ImGuiCol col     = held ? ImGuiCol_ScrollbarGrabActive : hovered ? ImGuiCol_ScrollbarGrabHovered :
+		                                                                         ImGuiCol_ScrollbarGrab;
 		AddThemedRectFilled(dl, grab, GetColorU32(col), style.ScrollbarRounding);
 	}
 
@@ -282,7 +283,8 @@ namespace ImGui
 			if (n == 1 && !held && !hovered)
 				continue;
 
-			const ImGuiCol col = held ? ImGuiCol_ResizeGripActive : hovered ? ImGuiCol_ResizeGripHovered : ImGuiCol_ResizeGrip;
+			const ImGuiCol col = held ? ImGuiCol_ResizeGripActive : hovered ? ImGuiCol_ResizeGripHovered :
+			                                                                  ImGuiCol_ResizeGrip;
 			const ImVec2   tip = { std::floor(corner.x + dir * in), std::floor(corner.y - in) };
 			a_window->DrawList->AddTriangleFilled(tip, { tip.x + dir * size, tip.y }, { tip.x, tip.y - size }, GetColorU32(col));
 		}
@@ -298,7 +300,8 @@ namespace ImGui
 		if (!UseInvertedCorners() || rounding <= 0.0f)
 			return false;
 
-		const ImGuiCol bg = a_kind == ThemedWindow::kChild ? ImGuiCol_ChildBg : a_kind == ThemedWindow::kPopup ? ImGuiCol_PopupBg : ImGuiCol_WindowBg;
+		const ImGuiCol bg = a_kind == ThemedWindow::kChild ? ImGuiCol_ChildBg : a_kind == ThemedWindow::kPopup ? ImGuiCol_PopupBg :
+		                                                                                                         ImGuiCol_WindowBg;
 		PushStyleColor(bg, ImVec4(0, 0, 0, 0));
 		for (ImGuiCol col : s_themedWindowCols)
 			PushStyleColor(col, ImVec4(0, 0, 0, 0));
@@ -317,8 +320,8 @@ namespace ImGui
 
 		// Drawn first, so the window's contents go on top. Begin() has already clipped to the inside of the window, so widen that to the
 		// whole window. Children stay clipped to their parent, so they don't draw over its border when scrolled
-		const bool   isChild  = (window->Flags & ImGuiWindowFlags_ChildWindow) != 0;
-		const bool   isPopup  = !isChild && (window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) != 0;
+		const bool isChild = (window->Flags & ImGuiWindowFlags_ChildWindow) != 0;
+		const bool isPopup = !isChild && (window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) != 0;
 		// Whole pixels, as auto-sized windows (e.g. tooltips) can end partway through one, which would clip their right and bottom borders
 		const ImRect bb       = { ImFloor(window->Pos), ImFloor(window->Pos + window->Size) };
 		const float  rounding = window->WindowRounding;
@@ -330,7 +333,9 @@ namespace ImGui
 			clip.ClipWithFull(window->ParentWindow->ClipRect);
 		dl->PushClipRect(clip.Min, clip.Max, false);
 		if (!(window->Flags & ImGuiWindowFlags_NoBackground)) {
-			AddThemedRectFilled(dl, bb, GetColorU32(isChild ? ImGuiCol_ChildBg : isPopup ? ImGuiCol_PopupBg : ImGuiCol_WindowBg), rounding);
+			AddThemedRectFilled(dl, bb, GetColorU32(isChild ? ImGuiCol_ChildBg : isPopup ? ImGuiCol_PopupBg :
+																						   ImGuiCol_WindowBg),
+				rounding);
 			if (window->WindowBorderSize > 0.0f)
 				AddThemedRect(dl, bb, GetColorU32(ImGuiCol_Border), rounding, window->WindowBorderSize);
 		}

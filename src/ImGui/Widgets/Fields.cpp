@@ -42,7 +42,7 @@ namespace ImGui
 		char pattern[256] = { 0 };
 	};
 
-	static Map<ImGuiID, ComboFilterState>                  s_comboFilterStates;
+	static Map<ImGuiID, ComboFilterState> s_comboFilterStates;
 
 	static Map<ImGuiID, FormComboBoxFiltered<RE::TESForm>> s_FormCaches;
 
@@ -135,8 +135,8 @@ namespace ImGui
 			// Use the larger space above or below, as we don't know which way it opens yet
 			ImVec2 displaySize_pre = GetIO().DisplaySize;
 			float  maxSpace_pre    = std::max(
-                displaySize_pre.y - (widgetPos.y + frameH) - (8.0f * scale),
-                widgetPos.y - (8.0f * scale));
+				displaySize_pre.y - (widgetPos.y + frameH) - (8.0f * scale),
+				widgetPos.y - (8.0f * scale));
 
 			float maxListH_pre = std::floor(maxSpace_pre - nonListH) - 1.0f;
 			if (maxListH_pre > 0.0f && idealListH_pre > maxListH_pre)
@@ -626,7 +626,7 @@ namespace ImGui
 		PushStyleColor(ImGuiCol_PopupBg, GetUserStyleColorVec4(USER_STYLE::kComboBoxTextBox));
 		PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
 
-		ImDrawList* parentDrawList = GetWindowDrawList();
+		ImDrawList*  parentDrawList = GetWindowDrawList();
 		const ImRect box(widgetPos, widgetPos + ImVec2(width, frameH));
 		AddThemedRectFilled(parentDrawList, box, GetUserStyleColorU32(USER_STYLE::kComboBoxTextBox), GetFrameRounding());
 		DrawComboPreview(parentDrawList, box, a_preview ? a_preview : "", padX, padY);
@@ -666,7 +666,7 @@ namespace ImGui
 		const bool   showIcon     = iconWidth >= std::ceil(iconFontSize + GetStyle().FramePadding.x);
 		const ImVec2 pos          = GetCursorScreenPos();
 		const ImRect frame(pos, pos + ImVec2(width, height));
-		auto*        drawList     = GetWindowDrawList();
+		auto*        drawList = GetWindowDrawList();
 		AddThemedRectFilled(drawList, frame, GetUserStyleColorU32(USER_STYLE::kComboBoxTextBox), rounding);
 
 		// Focus in the results list still counts as the filter's panel, but an open popup has its own.
@@ -681,9 +681,11 @@ namespace ImGui
 
 		BeginGroup();
 		PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		// clang-format off
 		PushStyleColor(ImGuiCol_FrameBg,   ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_Text,      GetUserStyleColorU32(USER_STYLE::kComboBoxText));
 		PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
+		// clang-format on
 		SetNextItemWidth(showIcon ? width - iconWidth : width);
 		const bool changed     = InputTextWithHint(id.c_str(), hint ? hint : TRANSLATE("$FUCK_Sidebar_FilterHint"), buf, buf_size, flags);
 		bool       highlighted = IsItemHovered() || IsItemActive() || IsWidgetFocused(GetID(id.c_str()));
@@ -702,8 +704,8 @@ namespace ImGui
 			const ImVec2 slot(GetCursorScreenPos().x, frame.Min.y);
 			SetCursorScreenPos(slot);
 
-			const bool   canClear     = buf[0] != '\0' && !(flags & ImGuiInputTextFlags_ReadOnly);
-			bool         clearHovered = false;
+			const bool canClear     = buf[0] != '\0' && !(flags & ImGuiInputTextFlags_ReadOnly);
+			bool       clearHovered = false;
 			if (canClear) {
 				PushID(id.c_str());
 				cleared      = InvisibleButton("##Clear", ImVec2(iconWidth, height), ImGuiButtonFlags_EnableNav);
@@ -726,9 +728,9 @@ namespace ImGui
 			if (glyph && glyph->Visible) {
 				const ImVec2 middle = slot + ImVec2(iconWidth, height) * 0.5f;
 				const ImVec2 at(std::round(middle.x - (glyph->X0 + glyph->X1) * 0.5f), std::round(middle.y - (glyph->Y0 + glyph->Y1) * 0.5f));
-				const ImU32 color = showClear ?
-					GetColorU32(clearHovered ? ImVec4(1.0f, 0.46f, 0.46f, 1.0f) : ImVec4(0.88f, 0.27f, 0.27f, 1.0f)) :
-					GetColorU32(ImGuiCol_TextDisabled);
+				const ImU32  color = showClear ?
+				                         GetColorU32(clearHovered ? ImVec4(1.0f, 0.46f, 0.46f, 1.0f) : ImVec4(0.88f, 0.27f, 0.27f, 1.0f)) :
+				                         GetColorU32(ImGuiCol_TextDisabled);
 				drawList->AddText(GetFont(), GetFontSize(), at, color, icon);
 			}
 			PopFont();
@@ -768,11 +770,13 @@ namespace ImGui
 		const ImVec2 framePos = GetCursorScreenPos();
 		AddThemedRectFilled(GetWindowDrawList(), ImRect(framePos, framePos + ImVec2(CalcItemWidth(), GetFrameHeight())), GetUserStyleColorU32(USER_STYLE::kComboBoxTextBox), GetFrameRounding());
 
+		// clang-format off
 		PushStyleColor(ImGuiCol_FrameBg,        ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_FrameBgActive,  ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_Text,           GetUserStyleColorVec4(USER_STYLE::kComboBoxText));
 		PushStyleColor(ImGuiCol_NavCursor,      ImVec4(0, 0, 0, 0));  // Focus shows on the border
+		// clang-format on
 
 		bool res = InputText(idStr.c_str(), buf, buf_size, flags);
 

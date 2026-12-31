@@ -149,6 +149,7 @@ namespace ImGui
 	{
 		auto settings = Settings::GetSingleton();
 
+		// clang-format off
 		// Passing 'true' enables recursion
 		auto userFonts = Utils::GetDirectoryFiles(settings->GetUserFontsPath(),   ".ttf", true, false);
 		auto gameFonts = Utils::GetDirectoryFiles(settings->GetLegacyFontsPath(), ".ttf", true, false);
@@ -157,6 +158,7 @@ namespace ImGui
 		auto userOtf   = Utils::GetDirectoryFiles(settings->GetUserFontsPath(),   ".otf", true, false);
 		auto gameOtf   = Utils::GetDirectoryFiles(settings->GetLegacyFontsPath(), ".otf", true, false);
 		auto csOtf     = Utils::GetDirectoryFiles(settings->GetCSFontsPath(),     ".otf", true, false);
+		// clang-format on
 
 		auto appendAndUnique = [](std::vector<std::string>& list, const std::vector<std::string>& ttf, const std::vector<std::string>& otf) {
 			list.insert(list.end(), ttf.begin(), ttf.end());

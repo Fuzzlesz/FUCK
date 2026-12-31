@@ -24,7 +24,7 @@ namespace Freeze
 
 		struct Hold
 		{
-			RE::ActorHandle       actor;
+			RE::ActorHandle actor;
 			StringMap<bool> plugins;  // the plugins holding it, and whether each holds physics too
 		};
 

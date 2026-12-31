@@ -22,7 +22,7 @@ namespace Camera
 		float                roll  = 0.0f;
 		float                fov   = 0.0f;  // absolute, 0 for unchanged
 
-		bool                 framed        = false;
+		bool                 framed = false;
 		std::array<float, 3> framingRect{};  // centre X, centre Y, half height
 		float                framingMargin = 1.0f;
 
@@ -46,7 +46,7 @@ namespace Camera
 	{
 		int                         version = 1;
 		std::string                 name;
-		int                         hotkey = 0;  // 1-9, 0 for none
+		int                         hotkey    = 0;  // 1-9, 0 for none
 		bool                        favourite = false;
 		std::optional<OffsetPreset> offset;
 		std::optional<FreePreset>   free;

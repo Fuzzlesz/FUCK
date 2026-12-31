@@ -95,7 +95,7 @@ namespace ImGui::Renderer
 
 	// Draws kPassInputToGame windows to the always-on VR HUD panel. Does nothing on flat, where Draw() handles them
 	void DrawHud();
-	
+
 	void Draw()
 	{
 		if (!initialized.load()) {
@@ -302,7 +302,7 @@ namespace ImGui::Renderer
 				}
 				const auto vtable  = *reinterpret_cast<std::uintptr_t**>(menu.get());
 				const auto address = reinterpret_cast<std::uintptr_t>(vtable);
-				const auto count = s_hookedCount.load(std::memory_order_relaxed);
+				const auto count   = s_hookedCount.load(std::memory_order_relaxed);
 				if (address == hud || address == cursor || vtable[6] == reinterpret_cast<std::uintptr_t>(&Thunk) ||
 					std::any_of(s_hooked.begin(), s_hooked.begin() + count, [&](const Hooked& a_hooked) { return a_hooked.vtable == vtable; })) {
 					continue;
@@ -321,7 +321,7 @@ namespace ImGui::Renderer
 		}
 	}
 
-	using  Present_t                 = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
+	using Present_t                  = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT);
 	static Present_t OriginalPresent = nullptr;
 
 	HRESULT WINAPI Present_Hook(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags)
@@ -375,7 +375,7 @@ namespace ImGui::Renderer
 		return OriginalPresent(pSwapChain, SyncInterval, Flags);
 	}
 
-	using  ResizeBuffers_t                       = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+	using ResizeBuffers_t                        = HRESULT(WINAPI*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 	static ResizeBuffers_t OriginalResizeBuffers = nullptr;
 
 	HRESULT WINAPI ResizeBuffers_Hook(IDXGISwapChain* pSwapChain, UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT NewFormat, UINT SwapChainFlags)
@@ -472,7 +472,7 @@ namespace ImGui::Renderer
 		static void thunk(RE::IMenu* a_menu)
 		{
 			// The CursorMenu draws ImGui if it's open, but it can't while 'tm' hides the menus
-			const auto ui = RE::UI::GetSingleton();
+			const auto ui          = RE::UI::GetSingleton();
 			const bool cursorDraws = ui && ui->IsShowingMenus() && ui->IsMenuOpen(RE::CursorMenu::MENU_NAME);
 			if (ui && !cursorDraws && !s_renderedThisFrame.exchange(true)) {
 				Draw();

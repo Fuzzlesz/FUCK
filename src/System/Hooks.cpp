@@ -14,9 +14,11 @@ namespace Hooks
 		// What's kept from the game, and whether that changed this frame
 		struct Block
 		{
+			// clang-format off
 			bool on       = false;
 			bool justOn   = false;
 			bool justOff  = false;
+			// clang-format on
 
 			void Set(bool a_on)
 			{
@@ -52,11 +54,13 @@ namespace Hooks
 
 			// Game menu passthrough. Only relevant when a kCloseOnGameMenu window is open
 			if (a_allowGameMenus) {
+				// clang-format off
 				return cmd == userEvents->tweenMenu  || cmd == userEvents->journal        ||
 				       cmd == userEvents->map        || cmd == userEvents->quickMap       ||
 				       cmd == userEvents->inventory  || cmd == userEvents->quickInventory ||
 				       cmd == userEvents->quickMagic || cmd == userEvents->stats          ||
 				       cmd == userEvents->quickStats || cmd == userEvents->favorites      ;
+				// clang-format on
 			}
 			return false;
 		}

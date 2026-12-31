@@ -23,10 +23,10 @@
 #include <ClibUtil/simpleINI.hpp>
 #include <ClibUtil/string.hpp>
 
-#include <boost/regex.hpp>
 #include <DirectXMath.h>
 #include <DirectXTex.h>
 #include <ankerl/unordered_dense.h>
+#include <boost/regex.hpp>
 #include <freetype/freetype.h>
 #include <glaze/glaze.hpp>
 #include <rapidfuzz/rapidfuzz_all.hpp>
@@ -47,7 +47,7 @@ using namespace clib_util;
 using namespace RE::literals;
 
 namespace logger = SKSE::log;
-namespace fs     = std::filesystem; 
+namespace fs     = std::filesystem;
 
 using EventResult = RE::BSEventNotifyControl;
 

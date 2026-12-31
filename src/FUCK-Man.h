@@ -70,12 +70,14 @@ public:
 	std::string GetToolGroup(FUCK::ITool* a_tool);              // with the user's override, normalised
 	std::string GetGroupDisplayName(const std::string& a_path);  // the user's name for it, or its last level
 
+	// clang-format off
 	const Sidebar::ToolLayout& GetToolLayout();  // rebuilds first, if anything changed
 	void                       MarkLayoutDirty() { _layoutDirty = true; }
 	void                       OnOverridesChanged() { MarkLayoutDirty(); SaveWorkspace(); }  // call after changing any overrides
 	const std::string&         GetToolKey(FUCK::ITool* a_tool);
 	const std::string&         GetToolLabel(FUCK::ITool* a_tool);
 	int                        GetEntryOrder(const Sidebar::Entry& a_entry);  // the user's order, or its default
+	// clang-format on
 
 	// Moves a tool into a group, at a_index among the groups and tools at that level (not counting itself, past the end = last).
 	// Only writes the orders that need to change
@@ -131,8 +133,8 @@ public:
 	bool IsGameHUDHidden() const { return _isGameHUDHidden.load(); }  // the game's own HUD, see RefreshGameHUDState()
 
 	// --- HUD widgets (kHideWithHUD), for HUD managers. Safe from any thread ---
-	void EnumerateHUDWidgets(void* a_userdata, void (*a_callback)(const char*, const char*, const char*, void*));
-	void SetWindowAlphaOverride(const char* a_pluginName, const char* a_windowId, float a_alpha);  // < 0 clears it
+	void  EnumerateHUDWidgets(void* a_userdata, void (*a_callback)(const char*, const char*, const char*, void*));
+	void  SetWindowAlphaOverride(const char* a_pluginName, const char* a_windowId, float a_alpha);  // < 0 clears it
 	float GetHUDWidgetAlpha(const FUCK::IWindow* a_win, FUCK::WindowFlags a_flags) const;        // the override, or 1
 
 	// --- Menu Controls ---
@@ -349,10 +351,10 @@ private:
 	void                    KeepShownOrder(const StringMap<std::vector<Sidebar::Entry>>& a_shown);
 	std::string             GetNativeGroup(FUCK::ITool* a_tool);  // the tool's own group, after the user's group moves
 	std::string             ApplyGroupMoves(const std::string& a_path) const;
-	void UpdateGameState();
-	bool IsWindowSuppressed(const FUCK::IWindow* win) const;
-	bool IsBlocked(bool a_includeCamera, bool a_keyboard) const;
-	void RefreshGameHUDState();
+	void                    UpdateGameState();
+	bool                    IsWindowSuppressed(const FUCK::IWindow* win) const;
+	bool                    IsBlocked(bool a_includeCamera, bool a_keyboard) const;
+	void                    RefreshGameHUDState();
 
 	struct MenuListenerEntry
 	{
@@ -369,10 +371,12 @@ private:
 	};
 	std::vector<SettingsListenerEntry> _settingsListeners;
 
+	// clang-format off
 	std::vector<FUCK::ITool*>      _tools;
 	std::vector<FUCK::IWindow*>    _windows;
 	std::set<std::string>          _pausedMenus;    // Under _gameStateLock
 	std::mutex                     _gameStateLock;  // What UpdateGameState() has applied to the game
+	// clang-format on
 
 	StringMap<ToolOverrideState>  _toolOverrides;
 	StringMap<GroupOverrideState> _groupOverrides;
@@ -411,6 +415,7 @@ private:
 	std::atomic<bool> _isGameHUDHidden{ false };
 	std::atomic<bool> _hudReadQueued{ false };
 
+	// clang-format off
 	// API Driven Overrides
 	bool _apiHardPause     = false;
 	bool _apiSoftPause     = false;
@@ -419,6 +424,7 @@ private:
 	Set<std::string> _apiSoftPausers;
 	bool _forceCursor      = false;
 	bool _suspendRendering = false;
+	// clang-format on
 
 	// Config / Settings State
 	FUCKConfig _cfg;
@@ -427,10 +433,12 @@ private:
 	float _activeScale         = 1.0f;
 	bool  _isIgnoringUserScale = false;
 
+	// clang-format off
 	// Window Metrics
 	bool   _pendingWindowRestore = false;
 	bool   _windowIsDefault      = false;  // not moved or resized since the default was applied, so it adjusts if the font changes
 	float  _defaultWidthScale    = 0.0f;   // the font's width scale at the time
+	// clang-format on
 
 	std::atomic<bool> _mainHovered{ false };  // as last drawn
 	std::atomic<int>  _scaleSteps{ 0 };       // not yet applied

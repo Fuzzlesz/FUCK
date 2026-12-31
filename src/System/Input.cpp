@@ -19,6 +19,7 @@ namespace Input
 	constexpr uint32_t CUSTOM_RIGHT_STICK_X = 34;
 	constexpr uint32_t CUSTOM_RIGHT_STICK_Y = 35;
 
+	// clang-format off
 	// Global Modifier Definitions for unified checks
 	static const std::uint32_t KB_MODS[] = {
 		AsKey(KEY::kLeftShift),   AsKey(KEY::kRightShift),
@@ -31,6 +32,7 @@ namespace Input
 		kGPBase + SKSE::InputMap::kGamepadButtonOffset_LT,
 		kGPBase + SKSE::InputMap::kGamepadButtonOffset_RT
 	};
+	// clang-format on
 
 	namespace
 	{
@@ -50,12 +52,14 @@ namespace Input
 			bool          down = false;
 		};
 
+		// clang-format off
 		GamepadClick gamepadClicks[] = {
 			{ kGP_A,  ImGuiMouseButton_Left },
 			{ kGP_L3, ImGuiMouseButton_Left },
 			{ kGP_R3, ImGuiMouseButton_Left },
 			{ kGP_X,  ImGuiMouseButton_Right }
 		};
+		// clang-format on
 
 		bool ForwardGamepadClick(ImGuiIO& a_io, std::uint32_t a_key, bool a_down, bool a_pressed, bool a_pointer)
 		{
@@ -67,7 +71,7 @@ namespace Input
 					click.down = a_pointer;
 				if (!click.down)
 					return false;
-				click.down = a_down;
+				click.down      = a_down;
 				const bool down = std::ranges::any_of(gamepadClicks, [&](const GamepadClick& a_other) {
 					return a_other.button == click.button && a_other.down;
 				});
@@ -85,6 +89,7 @@ namespace Input
 			}
 		}
 
+		// clang-format off
 		MenuKey menuKeys[] = {
 			{ ImGuiKey_W, ImGuiKey_UpArrow,    FUCK::WindowFlags::kWASDNavigation },
 			{ ImGuiKey_S, ImGuiKey_DownArrow,  FUCK::WindowFlags::kWASDNavigation },
@@ -92,6 +97,7 @@ namespace Input
 			{ ImGuiKey_D, ImGuiKey_RightArrow, FUCK::WindowFlags::kWASDNavigation },
 			{ ImGuiKey_E, ImGuiKey_Enter,      FUCK::WindowFlags::kEActivate }
 		};
+		// clang-format on
 
 		FUCK::WindowFlags FocusedMenuKeys()
 		{
@@ -378,10 +384,12 @@ namespace Input
 				auto IsSameModPair = [](uint32_t a, uint32_t b) {
 					if (a > b)
 						std::swap(a, b);
+					// clang-format off
 					return a == b ||
-				       (a == AsKey(KEY::kLeftShift) && b ==		AsKey(KEY::kRightShift)) ||
-				       (a == AsKey(KEY::kLeftControl) && b ==	AsKey(KEY::kRightControl)) ||
-				       (a == AsKey(KEY::kLeftAlt) && b ==		AsKey(KEY::kRightAlt));
+				       (a == AsKey(KEY::kLeftShift)   && b == AsKey(KEY::kRightShift)) ||
+				       (a == AsKey(KEY::kLeftControl) && b == AsKey(KEY::kRightControl)) ||
+				       (a == AsKey(KEY::kLeftAlt)     && b == AsKey(KEY::kRightAlt));
+					// clang-format on
 				};
 
 				std::erase_if(pressedMods, [&](int32_t m) { return IsSameModPair(m, unifiedKey); });
@@ -497,8 +505,8 @@ namespace Input
 
 		struct TypingHold
 		{
-			bool keyboard{ false };
-			bool pad{ false };
+			bool               keyboard{ false };
+			bool               pad{ false };
 			[[nodiscard]] bool All() const { return keyboard && pad; }
 		};
 
@@ -600,6 +608,7 @@ namespace Input
 
 	bool Manager::IsModifierPressed(FUCK::Modifier a_modifier) const
 	{
+		// clang-format off
 		switch (a_modifier) {
 			case FUCK::Modifier::kShift:
 				return IsInputDown(AsKey(KEY::kLeftShift))
@@ -613,6 +622,7 @@ namespace Input
 			default:
 				return false;
 		}
+		// clang-format on
 	}
 
 	bool Manager::IsUnifiedModifier(std::uint32_t a_unifiedKey)
@@ -628,31 +638,31 @@ namespace Input
 	{
 		// Letters: QWERTY row ranges (DirectInput scancode order, not alphabetical)
 		if (a_key >= AsKey(KEY::kQ) && a_key <= AsKey(KEY::kP)) {
-			static const char* row1[] = { "Q","W","E","R","T","Y","U","I","O","P" };
+			static const char* row1[] = { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" };
 			return row1[a_key - AsKey(KEY::kQ)];
 		}
 		if (a_key >= AsKey(KEY::kA) && a_key <= AsKey(KEY::kL)) {
-			static const char* row2[] = { "A","S","D","F","G","H","J","K","L" };
+			static const char* row2[] = { "A", "S", "D", "F", "G", "H", "J", "K", "L" };
 			return row2[a_key - AsKey(KEY::kA)];
 		}
 		if (a_key >= AsKey(KEY::kZ) && a_key <= AsKey(KEY::kM)) {
-			static const char* row3[] = { "Z","X","C","V","B","N","M" };
+			static const char* row3[] = { "Z", "X", "C", "V", "B", "N", "M" };
 			return row3[a_key - AsKey(KEY::kZ)];
 		}
 
 		// Numbers: scancode order is 1-9 then 0 (0x02-0x0B)
 		if (a_key >= AsKey(KEY::kNum1) && a_key <= AsKey(KEY::kNum0)) {
-			static const char* nums[] = { "1","2","3","4","5","6","7","8","9","0" };
+			static const char* nums[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" };
 			return nums[a_key - AsKey(KEY::kNum1)];
 		}
 
 		// F-keys: F11/F12 (0x57-0x58) are not contiguous with F1-F10 (0x3B-0x44)
 		if (a_key >= AsKey(KEY::kF1) && a_key <= AsKey(KEY::kF10)) {
-			static const char* fkeys[] = { "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10" };
+			static const char* fkeys[] = { "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10" };
 			return fkeys[a_key - AsKey(KEY::kF1)];
 		}
 		if (a_key >= AsKey(KEY::kF11) && a_key <= AsKey(KEY::kF12)) {
-			static const char* fkeys[] = { "F11","F12" };
+			static const char* fkeys[] = { "F11", "F12" };
 			return fkeys[a_key - AsKey(KEY::kF11)];
 		}
 
@@ -673,13 +683,14 @@ namespace Input
 		// Mouse
 		if (a_key >= kMBBase && a_key < kMBBase + 8) {
 			static const char* mouse[] = {
-				"Mouse1","Mouse2","Mouse3","Mouse4","Mouse5","Mouse6","Mouse7","Mouse8"
+				"Mouse1", "Mouse2", "Mouse3", "Mouse4", "Mouse5", "Mouse6", "Mouse7", "Mouse8"
 			};
 			return mouse[a_key - kMBBase];
 		}
 
 		// Gamepad
 		if (a_key >= kGPBase) {
+			// clang-format off
 			static const Map<uint32_t, const char*> gp = {
 				{ kGPBase + SKSE::InputMap::kGamepadButtonOffset_A,              "A"      },
 				{ kGPBase + SKSE::InputMap::kGamepadButtonOffset_B,              "B"      },
@@ -702,11 +713,13 @@ namespace Input
 				{ kGP_RSX,                                                       "RStick" },
 				{ kGP_RSY,                                                       "RStick" },
 			};
+			// clang-format on
 			auto it = gp.find(a_key);
 			return it != gp.end() ? it->second : "GP?";
 		}
 
 		// Everything else: irregular keyboard keys + all KP digits (non-contiguous)
+		// clang-format off
 		static const Map<uint32_t, const char*> kb = {
 			{ AsKey(KEY::kEscape),      "Esc"       }, { AsKey(KEY::kEnter),        "Enter"    },
 			{ AsKey(KEY::kSpacebar),    "Space"     }, { AsKey(KEY::kTab),          "Tab"      },
@@ -736,6 +749,7 @@ namespace Input
 			{ AsKey(KEY::kKP_Multiply), "KP*"       }, { AsKey(KEY::kKP_Subtract), "KP-"      },
 			{ AsKey(KEY::kKP_Plus),     "KP+"       }, { AsKey(KEY::kKP_Enter),    "KPEnter"  },
 		};
+		// clang-format on
 		auto it = kb.find(a_key);
 		return it != kb.end() ? it->second : "?";
 	}
@@ -894,6 +908,7 @@ namespace Input
 			break;
 		}
 
+		// clang-format off
 		bool wasGamepad = (_lastInputDevice == DEVICE::kGamepadDirectX || _lastInputDevice == DEVICE::kGamepadOrbis);
 		bool isGamepad  = (_inputDevice     == DEVICE::kGamepadDirectX || _inputDevice     == DEVICE::kGamepadOrbis);
 
@@ -918,11 +933,12 @@ namespace Input
 				}
 			}
 		}
+		// clang-format on
 	}
 
 	void Manager::SetGamepadNavBlockedBy(const char* a_plugin, bool a_blocked)
 	{
-		std::scoped_lock lock{ _navBlockLock };
+		std::scoped_lock  lock{ _navBlockLock };
 		const std::string plugin = a_plugin ? a_plugin : "";
 		if (a_blocked)
 			_navBlockers.insert(plugin);
@@ -1047,13 +1063,14 @@ namespace Input
 			}
 		}
 
-	// Event Forwarding
+    // Event Forwarding
 		auto&      io             = ImGui::GetIO();
 		const bool cursorMenuOpen = RE::UI::GetSingleton()->IsMenuOpen(RE::CursorMenu::MENU_NAME);
 
 		// The camera reads the mouse through ImGui, so keep passing it on while the camera's controls are held, even if nothing's drawn
 		const bool cameraControls = MANAGER(Camera)->IsBlockingInput();
 
+		// clang-format off
 		const bool isBinding              = IsBinding();
 		const bool passGamepad            = shouldRender && blockInput && !isBinding;
 		const bool passKeyboard           = passGamepad && fuck->IsKeyboardBlocked();
@@ -1062,15 +1079,18 @@ namespace Input
 			!IsModifierPressed(FUCK::Modifier::kCtrl) && !IsModifierPressed(FUCK::Modifier::kAlt) &&
 			!IsModifierPressed(FUCK::Modifier::kShift) && !IsInputDown(AsKey(KEY::kLeftWin)) &&
 			!IsInputDown(AsKey(KEY::kRightWin)) ? FocusedMenuKeys() : FUCK::WindowFlags::kNone;
+		// clang-format on
 		StopMenuKeyRepeats(io, menuKeyFlags);
 
 		if (a_events && *a_events) {
 			for (auto event = *a_events; event; event = event->next) {
 				if (const auto charEvent = event->AsCharEvent()) {
+					// clang-format off
 					const auto letter         = charEvent->keyCode;
 					const bool navLetter      = (menuKeyFlags & FUCK::WindowFlags::kWASDNavigation) &&
 					                            (letter == 'w' || letter == 'a' || letter == 's' || letter == 'd');
 					const bool activateLetter = (menuKeyFlags & FUCK::WindowFlags::kEActivate) && letter == 'e';
+					// clang-format on
 					if (passKeyboard && !navLetter && !activateLetter)
 						io.AddInputCharacter(letter);
 				} else if (const auto buttonEvent = event->AsButtonEvent()) {
@@ -1196,9 +1216,11 @@ namespace Input
 
 			// Sync modifiers to ImGui
 			if (passKeyboard) {
+				// clang-format off
 				io.AddKeyEvent(ImGuiMod_Ctrl,  IsModifierPressed(FUCK::Modifier::kCtrl));
 				io.AddKeyEvent(ImGuiMod_Shift, IsModifierPressed(FUCK::Modifier::kShift));
 				io.AddKeyEvent(ImGuiMod_Alt,   IsModifierPressed(FUCK::Modifier::kAlt));
+				// clang-format on
 
 				bool superDown = IsInputDown(AsKey(KEY::kLeftWin)) ||
 				                 IsInputDown(AsKey(KEY::kRightWin));

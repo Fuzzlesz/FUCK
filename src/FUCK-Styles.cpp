@@ -77,10 +77,12 @@ void ThemeEditorWindow::Draw()
 		FUCK::Dummy(ImVec2(20.0f, 0.0f));
 		FUCK::SameLine();
 
+		// clang-format off
 		FUCK::PushStyleColor(ImGuiCol_Button,        ImVec4(0.8f, 0.2f, 0.2f, 1.0f));
 		FUCK::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.9f, 0.3f, 0.3f, 1.0f));
 		FUCK::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.6f, 0.1f, 0.1f, 1.0f));
 		FUCK::PushStyleColor(ImGuiCol_Text,          ImVec4(1.0f, 0.8f, 0.8f, 1.0f));
+		// clang-format on
 
 		ImFont* defaultFont  = FUCK::GetFont(FUCK::Font::kRegular);
 		float   baseFontSize = defaultFont ? defaultFont->LegacySize : ImGui::GetStyle().FontSizeBase;
@@ -105,6 +107,7 @@ void ThemeEditorWindow::Draw()
 		FUCK::Spacing(2);
 	}
 
+	// clang-format off
 	if (FUCK::CollapsingHeader("$FUCK_Styles_Cat_ColoursGlobal"_T)) {
 		ColorPick("$FUCK_Styles_Background"_T,   style->user.background);
 		ColorPick("$FUCK_Styles_ChildBG"_T,      style->user.childBG);
@@ -157,12 +160,13 @@ void ThemeEditorWindow::Draw()
 		ColorPick("$FUCK_Styles_ScrollbarGrab"_T,       style->user.scrollbarGrab);
 		ColorPick("$FUCK_Styles_ScrollbarGrabActive"_T, style->user.scrollbarGrabActive);
 	}
+	// clang-format on
 
 	if (FUCK::CollapsingHeader("$FUCK_Styles_Cat_LayoutGeometry"_T)) {
 		FUCK::Header("$FUCK_Styles_PaddingSpacing"_T);
-		if (FUCK::DragFloat2("$FUCK_Styles_WindowPadding"_T,  &style->user.windowPadding.x, 0.5f, 0.0f, 30.0f, "%.0f"))
+		if (FUCK::DragFloat2("$FUCK_Styles_WindowPadding"_T, &style->user.windowPadding.x, 0.5f, 0.0f, 30.0f, "%.0f"))
 			style->RefreshStyle();
-		if (FUCK::DragFloat2("$FUCK_Styles_ItemSpacing"_T,    &style->user.itemSpacing.x, 0.5f, 0.0f, 30.0f, "%.0f"))
+		if (FUCK::DragFloat2("$FUCK_Styles_ItemSpacing"_T, &style->user.itemSpacing.x, 0.5f, 0.0f, 30.0f, "%.0f"))
 			style->RefreshStyle();
 		if (FUCK::SliderFloat("$FUCK_Styles_IndentSpacing"_T, &style->user.indentSpacing, 0.0f, 150.0f))
 			style->RefreshStyle();
@@ -185,7 +189,7 @@ void ThemeEditorWindow::Draw()
 		FUCK::DragFloat2("$FUCK_Styles_ButtonTextOffset"_T, &style->user.buttonTextOffset.x, 0.1f, -10.0f, 10.0f, "%.1f");
 
 		FUCK::Header("$FUCK_Styles_Borders"_T);
-		if (FUCK::SliderFloat("$FUCK_Styles_WindowBorderSize"_T,    &style->user.borderSize, 0.0f, 5.0f))
+		if (FUCK::SliderFloat("$FUCK_Styles_WindowBorderSize"_T, &style->user.borderSize, 0.0f, 5.0f))
 			style->RefreshStyle();
 		if (FUCK::SliderFloat("$FUCK_Styles_ButtonTabBorderSize"_T, &style->user.buttonBorderSize, 0.0f, 5.0f))
 			style->RefreshStyle();
@@ -204,11 +208,13 @@ void ThemeEditorWindow::Draw()
 			if (FUCK::SliderFloat(label, v, 0.0f, 20.0f, "%.0f"))
 				style->RefreshStyle();
 		};
+		// clang-format off
 		DragRound("$FUCK_Styles_WindowRounding"_T,    &style->user.windowRounding);
 		DragRound("$FUCK_Styles_FrameRounding"_T,     &style->user.frameRounding);
 		DragRound("$FUCK_Styles_ButtonTabRounding"_T, &style->user.buttonRounding);
 		DragRound("$FUCK_Styles_PopupRounding"_T,     &style->user.popupRounding);
 		DragRound("$FUCK_Styles_ScrollbarRounding"_T, &style->user.scrollbarRounding);
 		DragRound("$FUCK_Styles_GrabRounding"_T,      &style->user.grabRounding);
+		// clang-format on
 	}
 }

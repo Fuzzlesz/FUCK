@@ -1,5 +1,5 @@
-#include "FUCK-Host.h"
 #include "FUCK-Man.h"
+#include "FUCK-Host.h"
 #include "FUCK-Windows.h"
 
 #include "Camera/Manager.h"
@@ -19,6 +19,7 @@
 #include "API/IconsFontAwesome6.h"
 
 // Game menus that close FUCK
+// clang-format off
 static constexpr std::array<std::string_view, 18> s_closeOnOpen = {
 	RE::ContainerMenu::MENU_NAME.data(),   RE::JournalMenu::MENU_NAME.data(),
 	RE::InventoryMenu::MENU_NAME.data(),   RE::MapMenu::MENU_NAME.data(),
@@ -30,12 +31,14 @@ static constexpr std::array<std::string_view, 18> s_closeOnOpen = {
 	RE::LoadingMenu::MENU_NAME.data(),     RE::LockpickingMenu::MENU_NAME.data(),
 	RE::BookMenu::MENU_NAME.data(),        RE::RaceSexMenu::MENU_NAME.data()
 };
+// clang-format on
 
 namespace
 {
 	using Config = FUCKMan::FUCKConfig;
 
 	// FUCK's settings and their INI keys. Only values that differ from the shipped settings.ini are saved
+	// clang-format off
 	const FUCK::INI::Fields<Config> kSettingsFields{ "Settings", {
 		{ "iGlobalPauseType",       &Config::globalPauseType       },
 		{ "iInjectSystemMenu",      &Config::injectSystemMenu      },
@@ -48,6 +51,7 @@ namespace
 		{ "bGroupFavourites",       &Config::groupFavourites       },
 		{ "sSystemMenuName",        &Config::customSystemMenuName  },
 	} };
+	// clang-format on
 }
 
 FUCKMan::FUCKMan()
@@ -267,7 +271,7 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 			// VR inserts kVR before kThirdPerson, shifting kBleedout. kVATS/kAutoVanity are unshifted
 			const auto bleedoutID = REL::Module::IsVR() ? RE::CameraState::kVRBleedout : RE::CameraState::kBleedout;
 			if (activeID == RE::CameraState::kVATS ||
-				activeID == bleedoutID             ||
+				activeID == bleedoutID ||
 				activeID == RE::CameraState::kAutoVanity) {
 				return true;
 			}
@@ -286,12 +290,14 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 // HUD modes that count as normal gameplay. The same set SkyUI widgets use by default
 static bool IsGameplayHUDMode(std::string_view a_mode)
 {
+	// clang-format off
 	return a_mode == "All"         ||
 	       a_mode == "StealthMode" ||
 	       a_mode == "Favor"       ||
 	       a_mode == "Swimming"    ||
 	       a_mode == "HorseMode"   ||
 	       a_mode == "WarHorseMode";
+	// clang-format on
 }
 
 // Whether the game has hidden its HUD. Reads Scaleform, so only call this on the UI thread
@@ -450,7 +456,7 @@ void FUCKMan::UpdateGameState()
 					}
 					if (name == RE::RaceSexMenu::MENU_NAME) {
 						RE::GFxValue timer;
-						const auto pendingReload = [&](const char* path) {
+						const auto   pendingReload = [&](const char* path) {
 							return entry.menu->uiMovie->GetVariable(&timer, path) && timer.IsNumber();
 						};
 						if (cameraOnly || pendingReload("_root.RaceSexMenuBaseInstance.RaceSexPanelsInstance._reloadInterval") ||
@@ -1378,10 +1384,12 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 			ImGuiID sidebarPane = 0;
 			ImGuiID contentPane = 0;
 
+			// clang-format off
 			auto renderSidebar = [&]() {
 				sidebarPane = DrawSidebar({ a_m.uiScale, a_m.iconAspect, a_m.chromeIconBaseH, a_m.sidebarWidth,
 				                            a_m.sidebarItemH, a_m.sidebarFontSize, a_m.sidebarIndent }, availHeight);
 			};
+			// clang-format on
 
 			// -- Content (scaled) --
 			auto renderContent = [&](float width) {

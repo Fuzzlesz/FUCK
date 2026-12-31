@@ -11,12 +11,12 @@ namespace ModelRender
 		RE::NiPointer<RE::NiAVObject> model;
 		std::wstring                  path;
 		std::string                   pathUtf8;  // handed back to the callback
-		std::uint32_t                 pixels      = 256;
-		float                         yaw         = 0.0f;  // degrees, turning the model around its up axis
-		float                         pitch       = 0.0f;  // degrees, positive looks down
-		float                         margin      = 1.05f;
-		bool                          transparent = false;
-		void*                         userdata    = nullptr;
+		std::uint32_t                 pixels       = 256;
+		float                         yaw          = 0.0f;  // degrees, turning the model around its up axis
+		float                         pitch        = 0.0f;  // degrees, positive looks down
+		float                         margin       = 1.05f;
+		bool                          transparent  = false;
+		void*                         userdata     = nullptr;
 		void (*callback)(const char*, bool, void*) = nullptr;
 
 		struct TintLayer
@@ -24,12 +24,12 @@ namespace ModelRender
 			std::string          mask;
 			std::array<float, 4> colour{};
 		};
-		std::vector<TintLayer> faceTint;
-		bool                   frameFace = false;  // only frame the face, so hair and beards don't change its size
-		std::uint32_t          supersample = 2;    // drawn this many times larger, then scaled down
+		std::vector<TintLayer>    faceTint;
+		bool                      frameFace   = false;  // only frame the face, so hair and beards don't change its size
+		std::uint32_t             supersample = 2;    // drawn this many times larger, then scaled down
 		RE::NiPointer<RE::NiNode> geometrySource;
-		std::string              geometrySourceNode;
-		std::string              geometryReferenceBone;
+		std::string               geometrySourceNode;
+		std::string               geometryReferenceBone;
 	};
 
 	void Queue(Request a_request);

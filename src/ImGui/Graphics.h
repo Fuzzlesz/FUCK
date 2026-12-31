@@ -96,7 +96,7 @@ namespace ImGui
 			ImVec2       outSize{};
 			std::wstring path;
 			std::string  pathUtf8;  // handed back to the callback
-			void*        userdata = nullptr;
+			void*        userdata                      = nullptr;
 			void (*callback)(const char*, bool, void*) = nullptr;
 		};
 

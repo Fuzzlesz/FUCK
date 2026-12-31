@@ -6,6 +6,7 @@ namespace ImGui
 	{
 		// Uses the game's own menu sounds, so UI sound replacers work on FUCK too
 		const char* sound = nullptr;
+		// clang-format off
 		switch (a_action) {
 		case Audio::kOk:       sound = "UIMenuOK";        break;
 		case Audio::kCancel:   sound = "UIMenuCancel";    break;
@@ -13,6 +14,7 @@ namespace ImGui
 		case Audio::kPrevNext: sound = "UIMenuPrevNext";  break;
 		case Audio::kTab:      sound = "UIJournalTabsSD"; break;
 		}
+		// clang-format on
 		if (sound) {
 			RE::PlaySound(sound);
 		}

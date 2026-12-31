@@ -8,6 +8,7 @@ namespace Keys = Input::Keymap;
 
 namespace
 {
+	// clang-format off
 	// Tuned against the speed sliders' defaults. Changing these affects every plugin's camera
 	constexpr float MOUSE_WHEEL_MULT          =  0.1f;
 	constexpr float MOUSE_MOVE_MULT           =  0.002f;
@@ -49,6 +50,7 @@ namespace
 	constexpr float TURN_SPEED_RATE           = 20.0f;   // turnCoast: uses about the last 50 ms of a drag
 	constexpr float TURN_COAST_TIME           =  0.05f;  // turnCoast: how fast it slows, mostly gone in 150 ms
 	constexpr float TURN_COAST_MIN            =  0.05f;  // turnCoast: radians a second, below which it stops
+	// clang-format on
 
 	// Turns an offset into the subject's own space (across, ahead, up), so turning on the spot doesn't change it
 	RE::NiPoint3 ToFacing(const RE::NiPoint3& a_offset, std::optional<float> a_facing)
@@ -69,8 +71,9 @@ namespace
 bool Camera::Config::HasCustomSpeeds() const
 {
 	const Config def;
-	auto differs = [](float a, float b) { return std::abs(a - b) > EPSILON; };
+	auto         differs = [](float a, float b) { return std::abs(a - b) > EPSILON; };
 
+	// clang-format off
 	return differs(kbmPanSpeed,     def.kbmPanSpeed)     ||
 	       differs(kbmRotSpeed,     def.kbmRotSpeed)     ||
 	       differs(kbmRollSpeed,    def.kbmRollSpeed)    ||
@@ -81,6 +84,7 @@ bool Camera::Config::HasCustomSpeeds() const
 	       differs(gpRollSpeed,     def.gpRollSpeed)     ||
 	       differs(gpFovSpeed,      def.gpFovSpeed)      ||
 	       differs(gpDeadzone,      def.gpDeadzone);
+	// clang-format on
 }
 
 namespace
@@ -100,8 +104,8 @@ namespace
 		if (!camera || !camera->currentState)
 			return nullptr;
 
-		const bool isVR = REL::Module::IsVR();
-		auto getState   = [&](RE::CameraState a_id) -> RE::TESCameraState* {
+		const bool isVR     = REL::Module::IsVR();
+		auto       getState = [&](RE::CameraState a_id) -> RE::TESCameraState* {
 			return isVR ? camera->GetVRRuntimeData()->cameraStates[a_id].get() : camera->GetRuntimeData().cameraStates[a_id].get();
 		};
 
@@ -129,9 +133,11 @@ namespace Camera
 {
 	bool Core::IsModified(bool a_userChangesOnly) const
 	{
+		// clang-format off
 		return std::abs(_camOffset.x) > 0.01f || std::abs(_camOffset.y) > 0.01f || std::abs(_camOffset.z) > 0.01f ||
-		       std::abs(_camRotZ) > 0.001f    || std::abs(_camRotX) > 0.001f || std::abs(_camRoll) > 0.001f       ||
+		       std::abs(_camRotZ) > 0.001f    || std::abs(_camRotX) > 0.001f    || std::abs(_camRoll) > 0.001f    ||
 		       std::abs(_fovOffset - _startFovOffset) > 0.01f || (a_userChangesOnly && _keepView ? _framedBeforeKeep : _isFramed) != _startedFramed;  // only a change from how it began counts
+		// clang-format on
 	}
 
 	bool Core::GetCurrentFov(float& a_horizontal, float& a_vertical)
@@ -231,12 +237,14 @@ namespace Camera
 		float rollSpeed  = (a_isGamepad ? a_settings.gpRollSpeed : a_settings.kbmRollSpeed) * step;
 		float fovSpeed   = (a_isGamepad ? a_settings.gpFovSpeed : a_settings.kbmZoomFovSpeed) * step;
 
+		// clang-format off
 		_targetCamOffset.x += a_move.panX  * panSpeed;
 		_targetCamOffset.z += a_move.panZ  * panSpeed;
 		_targetCamRotZ     += a_move.orbit * orbitSpeed;
 		_targetCamRotX     += a_move.pitch * orbitSpeed;
 		_targetCamRoll     += a_move.roll  * rollSpeed;
 		_targetFovOffset   += a_move.fov   * fovSpeed;
+		// clang-format on
 
 		Zoom(a_move.zoom * zoomSpeed, false);
 
@@ -265,7 +273,7 @@ namespace Camera
 			_heldRotateEase = std::min(1.0f, _heldRotateEase + a_interval / FRAMING_HELD_TURN_TIME);
 
 		_sinceZoomIn += a_interval;
-		_focusBlend   = std::lerp(_focusBlend, _focusDepth > 0.0f ? 1.0f : 0.0f, SmoothFactor(FOCUS_BLEND_SPEED, a_interval));
+		_focusBlend = std::lerp(_focusBlend, _focusDepth > 0.0f ? 1.0f : 0.0f, SmoothFactor(FOCUS_BLEND_SPEED, a_interval));
 		if (_focusBlend < EPSILON)
 			_focusBlend = 0.0f;
 
@@ -303,30 +311,32 @@ namespace Camera
 	{
 		FrameInput in;
 
-		in.isGamepad    = FUCK::GetInputDevice() == FUCK::InputDevice::kGamepad;
-		in.mouseLocked  = a_state.mouseLocked;
+		// clang-format off
+		in.isGamepad       = FUCK::GetInputDevice() == FUCK::InputDevice::kGamepad;
+		in.mouseLocked     = a_state.mouseLocked;
 
-		in.ctrlDown     = FUCK::IsModifierPressed(FUCK::Modifier::kCtrl);
-		in.shiftDown    = FUCK::IsModifierPressed(FUCK::Modifier::kShift);
-		in.altDown      = FUCK::IsModifierPressed(FUCK::Modifier::kAlt);
+		in.ctrlDown        = FUCK::IsModifierPressed(FUCK::Modifier::kCtrl);
+		in.shiftDown       = FUCK::IsModifierPressed(FUCK::Modifier::kShift);
+		in.altDown         = FUCK::IsModifierPressed(FUCK::Modifier::kAlt);
 
-		in.lbDown       = FUCK::IsInputDown(Keys::kGP_LB);
-		in.rbDown       = Manager::GetSingleton()->ButtonDown(Keys::kGP_RB);
+		in.lbDown          = FUCK::IsInputDown(Keys::kGP_LB);
+		in.rbDown          = Manager::GetSingleton()->ButtonDown(Keys::kGP_RB);
 
-		in.mmbDown      = Manager::GetSingleton()->ButtonDown(Keys::kMouse_Middle);
-		in.rmbDown      = Manager::GetSingleton()->ButtonDown(Keys::kMouse_Right);
+		in.mmbDown         = Manager::GetSingleton()->ButtonDown(Keys::kMouse_Middle);
+		in.rmbDown         = Manager::GetSingleton()->ButtonDown(Keys::kMouse_Right);
 
-		in.isPopupOpen  = FUCK::IsPopupOpen(nullptr, FUCK::PopupFlags::kAnyPopup);
+		in.isPopupOpen     = FUCK::IsPopupOpen(nullptr, FUCK::PopupFlags::kAnyPopup);
 
-		in.isUIHovered  = a_state.uiShown && (FUCK::IsWindowHovered(1) || FUCK::IsAnyItemHovered());
-		in.isItemActive = a_state.uiShown && FUCK::IsAnyItemActive();
+		in.isUIHovered     = a_state.uiShown && (FUCK::IsWindowHovered(1) || FUCK::IsAnyItemHovered());
+		in.isItemActive    = a_state.uiShown && FUCK::IsAnyItemActive();
 
 		bool disableGP     = in.isGamepad && a_state.gamepadBlocked;
 		bool isGlobalMouse = in.mmbDown && !in.isItemActive && !in.mouseLocked && !in.isUIHovered;
 
-		in.isGlobalKBM  = (in.ctrlDown || _noModifier) && !in.isItemActive;
-		in.isGlobalGP   = in.rbDown && !in.isItemActive && !disableGP;
-		in.isCameraMode = in.isGlobalKBM || in.isGlobalGP || isGlobalMouse;
+		in.isGlobalKBM     = (in.ctrlDown || _noModifier) && !in.isItemActive;
+		in.isGlobalGP      = in.rbDown && !in.isItemActive && !disableGP;
+		in.isCameraMode    = in.isGlobalKBM || in.isGlobalGP || isGlobalMouse;
+		// clang-format on
 
 		return in;
 	}
@@ -349,10 +359,10 @@ namespace Camera
 		} else {
 			in.scale = GetSpeedScales();
 
-			HandleMouse   (in, a_settings, a_interval);
+			HandleMouse(in, a_settings, a_interval);
 			if (_keyboardEnabled)
 				HandleKeyboard(in, a_settings, a_interval);
-			HandleGamepad (in, a_settings, a_interval);
+			HandleGamepad(in, a_settings, a_interval);
 
 			ClampPitch();
 		}
@@ -363,8 +373,8 @@ namespace Camera
 	bool Core::HandleResetGesture(const FrameInput& a_in, float a_interval)
 	{
 		// Double middle click to reset. Not over UI, and not if the mouse moved too far
-		const ImVec2 delta  = a_in.mouseDelta;
-		_sinceMiddleClick  += a_interval;
+		const ImVec2 delta = a_in.mouseDelta;
+		_sinceMiddleClick += a_interval;
 		_middleClickTravel += std::abs(delta.x) + std::abs(delta.y);
 
 		const bool middlePressed = a_in.mmbDown && !_wasMiddleDown;
@@ -396,14 +406,14 @@ namespace Camera
 		if (_isFramed != _startedFramed)
 			SetBodyFraming(_startedFramed, _framingRect, _framingMargin);
 
-		_targetCamOffset    = { 0.0f, 0.0f, 0.0f };
-		_targetCamRotZ      = 0.0f;
-		_targetCamRotX      = 0.0f;
-		_targetCamRoll      = 0.0f;
-		_targetFovOffset    = _startFovOffset;
-		_pendingScroll      = 0.0f;
-		_smoothScrollZoom   = 0.0f;
-		_smoothScrollFov    = 0.0f;
+		_targetCamOffset  = { 0.0f, 0.0f, 0.0f };
+		_targetCamRotZ    = 0.0f;
+		_targetCamRotX    = 0.0f;
+		_targetCamRoll    = 0.0f;
+		_targetFovOffset  = _startFovOffset;
+		_pendingScroll    = 0.0f;
+		_smoothScrollZoom = 0.0f;
+		_smoothScrollFov  = 0.0f;
 		ClearFocus();
 
 		_host.ResetSubject();
@@ -426,25 +436,25 @@ namespace Camera
 	void Core::UpdateFramingBlend(float a_interval)
 	{
 		// Ends on exactly 0 or 1, so a leftover fraction can't keep the camera updating
-		float step        = a_interval / FRAMING_DURATION;
-		_framingProgress  = std::clamp(_framingProgress + (_isFramed ? step : -step), 0.0f, 1.0f);
-		_framingBlend     = _framingProgress * _framingProgress * (3.0f - 2.0f * _framingProgress);
+		float step       = a_interval / FRAMING_DURATION;
+		_framingProgress = std::clamp(_framingProgress + (_isFramed ? step : -step), 0.0f, 1.0f);
+		_framingBlend    = _framingProgress * _framingProgress * (3.0f - 2.0f * _framingProgress);
 	}
 
 	void Core::ClearInputState()
 	{
 		// Drop anything queued up so it doesn't fire the moment the lock lifts
-		_pendingScroll      = 0.0f;
-		_smoothScrollZoom   = 0.0f;
-		_smoothScrollFov    = 0.0f;
-		_kbmAcceleration    = 1.0f;
-		_zoomAcceleration   = 1.0f;
-		_isZooming          = false;
-		_wasMouseSubjRot    = false;
-		_turnSpeed          = 0.0f;
-		_turnCoast          = 0.0f;
-		_pendingDrag        = ImVec2(0.0f, 0.0f);
-		_isDragging         = false;
+		_pendingScroll    = 0.0f;
+		_smoothScrollZoom = 0.0f;
+		_smoothScrollFov  = 0.0f;
+		_kbmAcceleration  = 1.0f;
+		_zoomAcceleration = 1.0f;
+		_isZooming        = false;
+		_wasMouseSubjRot  = false;
+		_turnSpeed        = 0.0f;
+		_turnCoast        = 0.0f;
+		_pendingDrag      = ImVec2(0.0f, 0.0f);
+		_isDragging       = false;
 
 		// Wait for X/Y to be released, so buttons pressed while locked don't turn the subject afterwards
 		_lockoutGPSubjRot = true;
@@ -468,7 +478,7 @@ namespace Camera
 
 		float scrollFactor = SmoothFactor(SCROLL_SMOOTH_SPEED, a_interval);
 		Zoom(DrainSmoothed(_smoothScrollZoom, scrollFactor, EPSILON), true);
-		_targetFovOffset   -= DrainSmoothed(_smoothScrollFov,  scrollFactor, EPSILON);
+		_targetFovOffset -= DrainSmoothed(_smoothScrollFov, scrollFactor, EPSILON);
 
 		if (!a_in.mmbDown || a_in.isUIHovered || a_in.isPopupOpen || a_in.mouseLocked)
 			return;
@@ -498,12 +508,15 @@ namespace Camera
 			return;
 
 		UpdateKbmAcceleration(FUCK::IsInputDown(Keys::kKB_W) || FUCK::IsInputDown(Keys::kKB_S) ||
-		                      FUCK::IsInputDown(Keys::kKB_A) || FUCK::IsInputDown(Keys::kKB_D), a_interval);
+								  FUCK::IsInputDown(Keys::kKB_A) || FUCK::IsInputDown(Keys::kKB_D),
+			a_interval);
 
+		// clang-format off
 		float speed     = a_settings.kbmPanSpeed     * _kbmAcceleration * a_in.scale.pan * a_interval;
 		float rotSpeed  = a_settings.kbmRotSpeed     * a_in.scale.rot * a_interval;
 		float rollSpeed = a_settings.kbmRollSpeed    * a_interval;
 		float fovSpeed  = a_settings.kbmZoomFovSpeed * a_interval;
+		// clang-format on
 		float zoomSpeed = fovSpeed * a_in.scale.zoom * _zoomAcceleration;
 
 		float ws = InputAxis(Keys::kKB_W, Keys::kKB_S);
@@ -514,16 +527,16 @@ namespace Camera
 		if (a_in.shiftDown) {
 			// Secondary (Ctrl + Shift): Zoom, FOV, Roll & Pitch
 			Zoom(ws * zoomSpeed, false);
-			_isZooming         |= ws != 0.0f;
-			_targetFovOffset   += da * fovSpeed;
-			_targetCamRoll     += eq * rollSpeed;
-			_targetCamRotX     += Tilt(a_settings) * rf * rotSpeed;
+			_isZooming |= ws != 0.0f;
+			_targetFovOffset += da * fovSpeed;
+			_targetCamRoll += eq * rollSpeed;
+			_targetCamRotX += Tilt(a_settings) * rf * rotSpeed;
 		} else {
 			// Primary (Ctrl): Pan, Orbit & Pitch
 			_targetCamOffset.z += ws * speed;
 			_targetCamOffset.x += da * speed;
-			_targetCamRotZ     += Orbit(a_settings) * eq * rotSpeed;
-			_targetCamRotX     += Tilt(a_settings) * rf * rotSpeed;
+			_targetCamRotZ += Orbit(a_settings) * eq * rotSpeed;
+			_targetCamRotX += Tilt(a_settings) * rf * rotSpeed;
 		}
 	}
 
@@ -532,11 +545,13 @@ namespace Camera
 		if (!a_in.isGlobalGP)
 			return;
 
+		// clang-format off
 		float panSpeed  = a_settings.gpPanSpeed  * a_in.scale.pan * a_interval;
 		float zoomSpeed = a_settings.gpZoomSpeed * a_in.scale.zoom * _zoomAcceleration * a_interval;
 		float rotSpeed  = a_settings.gpRotSpeed  * a_in.scale.rot * a_interval;
 		float rollSpeed = a_settings.gpRollSpeed * a_interval;
 		float fovSpeed  = a_settings.gpFovSpeed  * a_interval;
+		// clang-format on
 
 		// Thumbsticks & triggers (RB held)
 		auto axis = [&](std::uint32_t a_key) {
@@ -552,7 +567,7 @@ namespace Camera
 
 		_targetCamOffset.z += leftY * panSpeed;
 		_targetCamOffset.x += leftX * panSpeed;
-		_targetFovOffset   += (rt - lt) * fovSpeed;
+		_targetFovOffset += (rt - lt) * fovSpeed;
 
 		if (a_in.lbDown) {
 			// LB + RB: Roll & Pitch
@@ -560,9 +575,9 @@ namespace Camera
 			_targetCamRotX -= Tilt(a_settings) * rightY * rotSpeed;
 		} else {
 			// RB: Orbit & Zoom
-			_targetCamRotZ     -= Orbit(a_settings) * rightX * rotSpeed;
+			_targetCamRotZ -= Orbit(a_settings) * rightX * rotSpeed;
 			Zoom(rightY * zoomSpeed, false);
-			_isZooming         |= rightY != 0.0f;
+			_isZooming |= rightY != 0.0f;
 		}
 	}
 
@@ -620,7 +635,7 @@ namespace Camera
 
 		// Only eases after release, the drag itself stays 1:1
 		if (_turnCoast != 0.0f) {
-			rotAmount   = _turnCoast * a_interval;
+			rotAmount = _turnCoast * a_interval;
 			_turnCoast *= std::exp(-a_interval / TURN_COAST_TIME);
 			if (std::abs(_turnCoast) < TURN_COAST_MIN)
 				_turnCoast = 0.0f;
@@ -645,15 +660,15 @@ namespace Camera
 			return;
 
 		// Ignore height, as that's only breathing and would jump when a turn starts
-		const auto   anchor       = _host.GetAnchor().value_or(_originalTranslate);
-		RE::NiPoint3 moved        = body.centre - anchor - _framingPivotDeltaTo;
-		moved.z                   = 0.0f;
-		_framingPivotDeltaTo      = _framingPivotDeltaTo + moved;
-		_framingPivotDelta        = _framingPivotDelta + moved;
-		_framingCamDeltaTo        = _framingCamDeltaTo + moved;
-		_framingCamDelta          = _framingCamDelta + moved;
-		_easeFromPivot            = _easeFromPivot + moved;
-		_easeFromCam              = _easeFromCam + moved;
+		const auto   anchor  = _host.GetAnchor().value_or(_originalTranslate);
+		RE::NiPoint3 moved   = body.centre - anchor - _framingPivotDeltaTo;
+		moved.z              = 0.0f;
+		_framingPivotDeltaTo = _framingPivotDeltaTo + moved;
+		_framingPivotDelta   = _framingPivotDelta + moved;
+		_framingCamDeltaTo   = _framingCamDeltaTo + moved;
+		_framingCamDelta     = _framingCamDelta + moved;
+		_easeFromPivot       = _easeFromPivot + moved;
+		_easeFromCam         = _easeFromCam + moved;
 	}
 
 	void Core::UpdateCinematic(bool a_enabled, float a_interval)
@@ -667,7 +682,8 @@ namespace Camera
 			return;
 		}
 
-		float t      = SmoothFactor(CINEMATIC_SPEED, a_interval);
+		float t = SmoothFactor(CINEMATIC_SPEED, a_interval);
+		// clang-format off
 		_camOffset.x = std::lerp(_camOffset.x, _targetCamOffset.x, t);
 		_camOffset.y = std::lerp(_camOffset.y, _targetCamOffset.y, t);
 		_camOffset.z = std::lerp(_camOffset.z, _targetCamOffset.z, t);
@@ -675,6 +691,7 @@ namespace Camera
 		_camRotX     = std::lerp(_camRotX,     _targetCamRotX,     t);
 		_camRoll     = std::lerp(_camRoll,     _targetCamRoll,     t);
 		_fovOffset   = std::lerp(_fovOffset,   _targetFovOffset,   t);
+		// clang-format on
 	}
 
 	void Core::ApplyFov(float a_change)
@@ -764,9 +781,11 @@ namespace Camera
 			}
 
 			// Unarmed poses are framed as they play, e.g. kneeling at a chest
-			const bool  armed  = _framingArmed || _host.HasWeaponOut();
-			const bool  swap   = _framingArmed && height < _framingHeight;
-			const float hold   = _host.FramesPart() ? FRAMING_PART_HOLD : !armed ? 0.0f : swap ? FRAMING_POSE_HOLD_SMALLER : FRAMING_POSE_HOLD;
+			const bool  armed = _framingArmed || _host.HasWeaponOut();
+			const bool  swap  = _framingArmed && height < _framingHeight;
+			const float hold  = _host.FramesPart() ? FRAMING_PART_HOLD : !armed ? 0.0f :
+			                                                         swap       ? FRAMING_POSE_HOLD_SMALLER :
+			                                                                      FRAMING_POSE_HOLD;
 
 			// Changed height, or moved away from where they stand. Relative to their facing, so turning on the spot doesn't count
 			const bool resized = std::abs(height - _framingHeight) > _framingHeight * FRAMING_POSE_CHANGE;
@@ -951,8 +970,8 @@ namespace Camera
 				} else {
 					// Already on the old view. Blending in from the base would show its tab reset
 					_framingProgress = _framingBlend = 1.0f;
-					_framedOver = false;
-					a_ease = false;
+					_framedOver                      = false;
+					a_ease                           = false;
 				}
 			}
 			_framingCamDeltaTo = _framingCamDeltaTo + _framingAdjust;
@@ -973,7 +992,7 @@ namespace Camera
 			const float camX = _framingCamDeltaTo.x - _framingPivotDeltaTo.x;
 			const float camY = _framingCamDeltaTo.y - _framingPivotDeltaTo.y;
 			if (latX * latX + latY * latY > SIDE_VIEW_MIN_REACH * SIDE_VIEW_MIN_REACH && camX * camX + camY * camY > 1.0f) {
-				_targetCamRotZ   = std::remainder(std::atan2(latY, latX) - std::atan2(camY, camX), 6.2831853f);
+				_targetCamRotZ = std::remainder(std::atan2(latY, latX) - std::atan2(camY, camX), 6.2831853f);
 			}
 		}
 
@@ -1037,7 +1056,7 @@ namespace Camera
 		a_outTranslate           = orbitedTranslate + finalOffset;
 		a_outRotate              = orbitedRotate * pitchMat * rollMat;
 		KeepOutOfHead(a_outTranslate, a_outRotate);
-		_cameraDistance          = hostPivot ? a_outTranslate.GetDistance(pivot) : 0.0f;
+		_cameraDistance = hostPivot ? a_outTranslate.GetDistance(pivot) : 0.0f;
 
 		// zoomToFocus: speeds go by the distance to the focus point while zoomed in on it
 		if (hostPivot && _focus && _focusBlend > 0.0f) {
@@ -1195,14 +1214,14 @@ namespace Camera
 			}
 
 			_targetCamOffset.y += a_amount;
-			const float share   = std::min(-a_amount / _focusDepth, 1.0f);
-			const float backX   = _focusShiftX * share;
-			const float backZ   = _focusShiftZ * share;
+			const float share = std::min(-a_amount / _focusDepth, 1.0f);
+			const float backX = _focusShiftX * share;
+			const float backZ = _focusShiftZ * share;
 			_targetCamOffset.x -= backX;
 			_targetCamOffset.z -= backZ;
-			_focusShiftX       -= backX;
-			_focusShiftZ       -= backZ;
-			_focusDepth         = share >= 1.0f ? 0.0f : _focusDepth + a_amount;
+			_focusShiftX -= backX;
+			_focusShiftZ -= backZ;
+			_focusDepth = share >= 1.0f ? 0.0f : _focusDepth + a_amount;
 			return;
 		}
 
@@ -1227,17 +1246,17 @@ namespace Camera
 		}
 
 		// After this step, the point is at the subject's spot on screen, plus whatever's left of its offset
-		const float depth   = local.y - a_amount;
-		const float left    = std::max(depth / local.y, 0.0f);
-		const float keep    = left * left;
-		const float shiftX  = local.x - (goalX * depth + (local.x - goalX * local.y) * keep);
-		const float shiftZ  = local.z - (goalZ * depth + (local.z - goalZ * local.y) * keep);
+		const float depth  = local.y - a_amount;
+		const float left   = std::max(depth / local.y, 0.0f);
+		const float keep   = left * left;
+		const float shiftX = local.x - (goalX * depth + (local.x - goalX * local.y) * keep);
+		const float shiftZ = local.z - (goalZ * depth + (local.z - goalZ * local.y) * keep);
 		_targetCamOffset.y += a_amount;
 		_targetCamOffset.x += shiftX;
 		_targetCamOffset.z += shiftZ;
-		_focusShiftX       += shiftX;
-		_focusShiftZ       += shiftZ;
-		_focusDepth        += a_amount;
+		_focusShiftX += shiftX;
+		_focusShiftZ += shiftZ;
+		_focusDepth += a_amount;
 	}
 
 	// How close the camera can get before the near plane cuts into the head
@@ -1311,8 +1330,8 @@ namespace Camera
 			_framedOver    = _hasFraming && _framingBlend > 0.0f;
 			_hasFraming    = false;
 
-			_unframedOffset  = _targetCamOffset;
-			_unframedRotX    = _targetCamRotX;
+			_unframedOffset = _targetCamOffset;
+			_unframedRotX   = _targetCamRotX;
 			// Easing the moves away would move a kept view
 			if (!_keepView) {
 				_targetCamOffset = { 0.0f, 0.0f, 0.0f };
@@ -1600,6 +1619,7 @@ namespace Camera
 
 	void Core::ClearMotion()
 	{
+		// clang-format off
 		_camOffset           = { 0.0f, 0.0f, 0.0f };
 		_camRotZ             = 0.0f;
 		_camRotX             = 0.0f;
@@ -1625,6 +1645,7 @@ namespace Camera
 		_framedOver          = false;
 		_smoothScrollZoom    = 0.0f;
 		_smoothScrollFov     = 0.0f;
+		// clang-format on
 		ClearFocus();
 	}
 }

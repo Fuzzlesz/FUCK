@@ -3,6 +3,7 @@
 // Hiding and finding references are based on Menu Studio's declutter, thank you to its author
 namespace
 {
+	// clang-format off
 	// Timing
 	constexpr float CHECK_INTERVAL =  0.1f;   // seconds between checks
 	constexpr float HOLD_MARGIN    = 20.0f;   // how much further out of the way something has to be to come back, so it doesn't flicker
@@ -27,13 +28,14 @@ namespace
 	constexpr float EFFECT_RADIUS  =  16.0f;   // effects without a size (e.g. a candle's flame) count as a sphere this big
 
 	// Raycasts against collision, for anything bigger than LARGEST
-	constexpr       RE::COL_LAYER RAY_LAYER = RE::COL_LAYER::kLOS;  // walls, posts, beams, and anything else that blocks sight
-	constexpr int   RAY_HITS = 6;                                   // the most things a sight line can go through
-	constexpr float RAY_STEP = 1.0f;                                // how far to continue past each hit, so it doesn't hit the same face again
+	constexpr RE::COL_LAYER RAY_LAYER = RE::COL_LAYER::kLOS;  // walls, posts, beams, and anything else that blocks sight
+	constexpr int           RAY_HITS  = 6;                    // the most things a sight line can go through
+	constexpr float         RAY_STEP  = 1.0f;                 // how far to continue past each hit, so it doesn't hit the same face again
 
 	// Anyone this close to the subject or their mount is being carried or riding with them, so they're never hidden
 	constexpr float HELD_REACH  =  50.0f;
 	constexpr float HELD_HEIGHT = 250.0f;
+	// clang-format on
 
 	constexpr float BIG = std::numeric_limits<float>::max();
 
@@ -43,9 +45,9 @@ namespace
 
 	struct Hidden
 	{
-		RE::ObjectRefHandle ref;
-		RE::NiPointer<RE::NiAVObject> node;  // the hidden node, as a reference's 3D can be replaced in the meantime
-		float clearFor = 0.0f;               // seconds it's been out of the way
+		RE::ObjectRefHandle           ref;
+		RE::NiPointer<RE::NiAVObject> node;             // the hidden node, as a reference's 3D can be replaced in the meantime
+		float                         clearFor = 0.0f;  // seconds it's been out of the way
 	};
 	std::vector<Hidden> hidden;
 
@@ -53,13 +55,13 @@ namespace
 	struct HiddenFlame
 	{
 		RE::NiPointer<RE::NiAVObject> drawn;
-		float clearFor = 0.0f;
+		float                         clearFor = 0.0f;
 	};
 	std::vector<HiddenFlame> hiddenFlames;
 
 	struct FlameCache
 	{
-		RE::NiPointer<RE::NiAVObject> root;
+		RE::NiPointer<RE::NiAVObject>               root;
 		std::vector<RE::NiPointer<RE::BSValueNode>> spots;
 	};
 	std::unordered_map<RE::FormID, FlameCache> flameSpots;  // by FormID, updated if the 3D changes
@@ -76,10 +78,10 @@ namespace
 		RE::NiPoint3 eye;
 		RE::NiPoint3 forward;
 		RE::NiPoint3 feet;
-		bool known = false;
+		bool         known = false;
 	};
 	LastSeen lastSeen;
-	float sinceMoved = 0.0f;
+	float    sinceMoved = 0.0f;
 
 	// Whether something's been out of the way long enough to come back
 	bool Settled(float& clearFor, bool inTheWay, float elapsed)
@@ -97,16 +99,16 @@ namespace
 		RE::NiPoint3 forward;
 		RE::NiPoint3 right;
 		RE::NiPoint3 up;
-		float tanRight = 1.0f;
-		float tanTop = 1.0f;
+		float        tanRight = 1.0f;
+		float        tanTop   = 1.0f;
 
 		float Depth(const RE::NiPoint3& p) const { return (p - eye).Dot(forward); }
 	};
 
 	std::optional<View> GetView()
 	{
-		auto* camera = RE::PlayerCamera::GetSingleton();
-		auto* root = camera ? camera->cameraRoot.get() : nullptr;
+		auto* camera      = RE::PlayerCamera::GetSingleton();
+		auto* root        = camera ? camera->cameraRoot.get() : nullptr;
 		auto* worldCamera = RE::Main::WorldRootCamera();
 		if (!root || !worldCamera) {
 			return std::nullopt;
@@ -119,13 +121,13 @@ namespace
 
 		// The camera looks down its own Y axis, with X to its right and Z up
 		const auto& rotate = root->world.rotate;
-		View view;
-		view.eye = root->world.translate;
-		view.right = { rotate.entry[0][0], rotate.entry[1][0], rotate.entry[2][0] };
-		view.forward = { rotate.entry[0][1], rotate.entry[1][1], rotate.entry[2][1] };
-		view.up = { rotate.entry[0][2], rotate.entry[1][2], rotate.entry[2][2] };
+		View        view;
+		view.eye      = root->world.translate;
+		view.right    = { rotate.entry[0][0], rotate.entry[1][0], rotate.entry[2][0] };
+		view.forward  = { rotate.entry[0][1], rotate.entry[1][1], rotate.entry[2][1] };
+		view.up       = { rotate.entry[0][2], rotate.entry[1][2], rotate.entry[2][2] };
 		view.tanRight = frustum.fRight;
-		view.tanTop = frustum.fTop;
+		view.tanTop   = frustum.fTop;
 		return view;
 	}
 
@@ -135,15 +137,15 @@ namespace
 		std::vector<RE::NiPoint3> bones;    // head, chest, and pelvis, plus a horse's back
 		std::vector<RE::NiPoint3> targets;  // where the sight lines go: across the body, and either side of it
 		std::vector<RE::NiPoint3> reach;    // the bones, knees, and hands, for checking what they're using
-		float nearDepth = 0.0f;
-		float feetZ = 0.0f;
+		float                     nearDepth = 0.0f;
+		float                     feetZ     = 0.0f;
 	};
 
 	std::optional<Body> GetBody(RE::Actor* subject, const View& view, bool upperBody)
 	{
-		auto* model = subject ? subject->Get3D(false) : nullptr;
-		auto* head = model ? model->GetObjectByName("NPC Head [Head]") : nullptr;
-		auto* chest = model ? model->GetObjectByName("NPC Spine2 [Spn2]") : nullptr;
+		auto* model  = subject ? subject->Get3D(false) : nullptr;
+		auto* head   = model ? model->GetObjectByName("NPC Head [Head]") : nullptr;
+		auto* chest  = model ? model->GetObjectByName("NPC Spine2 [Spn2]") : nullptr;
 		auto* pelvis = model ? model->GetObjectByName("NPC Pelvis [Pelv]") : nullptr;
 		if (!head || !chest || !pelvis) {
 			return std::nullopt;
@@ -158,8 +160,8 @@ namespace
 		// Sight lines go from above the head down to the knees (or the chest, if framed from there), through the middle and either side
 		const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
 		const RE::NiPoint3 knees = pelvis->world.translate - up * ((pelvis->world.translate.z - body.feetZ) * 0.5f);
-		const RE::NiPoint3 side = view.right * BODY_WIDTH;
-		body.reach = body.bones;
+		const RE::NiPoint3 side  = view.right * BODY_WIDTH;
+		body.reach               = body.bones;
 		body.reach.push_back(knees);
 		for (const char* hand : { "NPC L Hand [LHnd]", "NPC R Hand [RHnd]" }) {
 			if (auto* node = model->GetObjectByName(hand)) {
@@ -181,13 +183,13 @@ namespace
 		// A rider's horse is shown too, so use its feet as the floor, and add sight lines along its body unless it isn't framed. Not for dragons, as
 		// they're far too big. headings run from +Y towards +X
 		RE::NiPointer<RE::Actor> mount;
-		const auto* mountRace = subject->IsOnMount() && subject->GetMount(mount) && mount ? mount->GetRace() : nullptr;
+		const auto*              mountRace = subject->IsOnMount() && subject->GetMount(mount) && mount ? mount->GetRace() : nullptr;
 		if (mountRace && mountRace->data.flags.none(RE::RACE_DATA::Flag::kFlies)) {
 			const RE::NiPoint3 base = mount->GetPosition();
-			body.feetZ = base.z;
+			body.feetZ              = base.z;
 			if (!upperBody) {
-				constexpr float HORSE_REACH = 90.0f;
-				const float heading = mount->GetAngleZ();
+				constexpr float    HORSE_REACH = 90.0f;
+				const float        heading     = mount->GetAngleZ();
 				const RE::NiPoint3 along{ std::sin(heading), std::cos(heading), 0.0f };
 				for (const float reach : { -HORSE_REACH, 0.0f, HORSE_REACH }) {
 					body.bones.push_back(base + along * reach + up * 110.0f);
@@ -209,7 +211,7 @@ namespace
 	RE::NiPoint3 StopBefore(const View& view, const Body& body, const RE::NiPoint3& target)
 	{
 		const float depth = view.Depth(target);
-		const float stop = body.nearDepth - STOP_GAP;
+		const float stop  = body.nearDepth - STOP_GAP;
 		if (depth <= 0.0f || stop <= 0.0f) {
 			return view.eye;
 		}
@@ -248,8 +250,8 @@ namespace
 	// Whether the line from a to b passes through the box, in the box's own space (a slab test)
 	bool SegmentHitsBox(const RE::NiPoint3& a, const RE::NiPoint3& b, const RE::NiPoint3& min, const RE::NiPoint3& max)
 	{
-		float enter = 0.0f;
-		float leave = 1.0f;
+		float       enter = 0.0f;
+		float       leave = 1.0f;
 		const float from[3]{ a.x, a.y, a.z };
 		const float delta[3]{ b.x - a.x, b.y - a.y, b.z - a.z };
 		const float lo[3]{ min.x, min.y, min.z };
@@ -281,9 +283,9 @@ namespace
 	// How far a point is from the line between a and b
 	float DistanceToSegment(const RE::NiPoint3& p, const RE::NiPoint3& a, const RE::NiPoint3& b)
 	{
-		const RE::NiPoint3 ab = b - a;
-		const float lengthSq = ab.Dot(ab);
-		const float t = lengthSq > 0.0f ? std::clamp((p - a).Dot(ab) / lengthSq, 0.0f, 1.0f) : 0.0f;
+		const RE::NiPoint3 ab       = b - a;
+		const float        lengthSq = ab.Dot(ab);
+		const float        t        = lengthSq > 0.0f ? std::clamp((p - a).Dot(ab) / lengthSq, 0.0f, 1.0f) : 0.0f;
 		return p.GetDistance(a + ab * t);
 	}
 
@@ -292,27 +294,27 @@ namespace
 	bool OnScreen(const View& view, const std::array<RE::NiPoint3, 8>& corners)
 	{
 		constexpr float NEAR_PLANE = 1.0f;
-		constexpr float EDGE = 1.1f;  // go slightly past the edge, so things just off screen don't pop in as the camera moves
+		constexpr float EDGE       = 1.1f;  // go slightly past the edge, so things just off screen don't pop in as the camera moves
 
 		std::array<float, 8> depths{};
 		for (int i = 0; i < 8; ++i) {
 			depths[i] = view.Depth(corners[i]);
 		}
 
-		bool ahead = false;
-		float left = BIG;
-		float right = -BIG;
-		float bottom = BIG;
-		float top = -BIG;
+		bool       ahead   = false;
+		float      left    = BIG;
+		float      right   = -BIG;
+		float      bottom  = BIG;
+		float      top     = -BIG;
 		const auto project = [&](const RE::NiPoint3& point, float depth) {
 			const RE::NiPoint3 offset = point - view.eye;
-			const float x = offset.Dot(view.right) / (depth * view.tanRight);
-			const float y = offset.Dot(view.up) / (depth * view.tanTop);
-			left = std::min(left, x);
-			right = std::max(right, x);
-			bottom = std::min(bottom, y);
-			top = std::max(top, y);
-			ahead = true;
+			const float        x      = offset.Dot(view.right) / (depth * view.tanRight);
+			const float        y      = offset.Dot(view.up) / (depth * view.tanTop);
+			left                      = std::min(left, x);
+			right                     = std::max(right, x);
+			bottom                    = std::min(bottom, y);
+			top                       = std::max(top, y);
+			ahead                     = true;
 		};
 
 		for (int i = 0; i < 8; ++i) {
@@ -339,37 +341,37 @@ namespace
 	// A reference's bounds and test results for a check. Uses a box, or a sphere if it has no bounds (people, some paused effects)
 	struct Measured
 	{
-		bool isBox = false;
-		RE::NiPoint3 min;  // the box
-		RE::NiPoint3 max;
+		bool            isBox = false;
+		RE::NiPoint3    min;  // the box
+		RE::NiPoint3    max;
 		RE::NiTransform toLocal;
-		float scale = 1.0f;
-		RE::NiPoint3 center;  // the sphere
-		float radius = 0.0f;
+		float           scale = 1.0f;
+		RE::NiPoint3    center;  // the sphere
+		float           radius = 0.0f;
 
 		std::array<RE::NiPoint3, 8> corners{};  // the box's corners in the world, or the sphere's extremes
-		float size = 0.0f;                      // the largest extent in the world
-		float nearDepth = BIG;
-		float farDepth = -BIG;
-		bool aboveFloor = false;
-		bool onScreen = false;
-		bool holdsBody = false;  // the body's inside it (a room, their seat), so it's never hidden
-		bool atBody = false;     // the body's using it (AT_BODY), so it stays
+		float                       size       = 0.0f;                      // the largest extent in the world
+		float                       nearDepth  = BIG;
+		float                       farDepth   = -BIG;
+		bool                        aboveFloor = false;
+		bool                        onScreen   = false;
+		bool                        holdsBody  = false;  // the body's inside it (a room, their seat), so it's never hidden
+		bool                        atBody     = false;     // the body's using it (AT_BODY), so it stays
 	};
 
 	Measured Measure(const Measured& shape, const View& view, const Body& body)
 	{
 		Measured measured = shape;
-		float topZ = -BIG;
+		float    topZ     = -BIG;
 		for (const auto& corner : measured.corners) {
-			topZ = std::max(topZ, corner.z);
+			topZ               = std::max(topZ, corner.z);
 			measured.nearDepth = std::min(measured.nearDepth, view.Depth(corner));
-			measured.farDepth = std::max(measured.farDepth, view.Depth(corner));
+			measured.farDepth  = std::max(measured.farDepth, view.Depth(corner));
 		}
 
 		measured.aboveFloor = topZ >= body.feetZ + FLOOR_ROOM;
-		measured.onScreen = measured.aboveFloor && OnScreen(view, measured.corners);
-		measured.holdsBody = std::ranges::any_of(body.bones, [&](const RE::NiPoint3& bone) {
+		measured.onScreen   = measured.aboveFloor && OnScreen(view, measured.corners);
+		measured.holdsBody  = std::ranges::any_of(body.bones, [&](const RE::NiPoint3& bone) {
 			return measured.isBox ? Inside(measured.toLocal * bone, measured.min, measured.max) : measured.center.GetDistance(bone) < measured.radius;
 		});
 		// distance from a point to the shape, in the world
@@ -402,8 +404,8 @@ namespace
 	Measured ShapeOf(RE::TESObjectREFR& ref, RE::NiAVObject& root)
 	{
 		Measured shape;
-		shape.min = ref.GetBoundMin();
-		shape.max = ref.GetBoundMax();
+		shape.min   = ref.GetBoundMin();
+		shape.max   = ref.GetBoundMax();
 		shape.isBox = shape.max.x - shape.min.x >= 1.0f || shape.max.y - shape.min.y >= 1.0f || shape.max.z - shape.min.z >= 1.0f;
 		if (!shape.isBox) {
 			const auto& sphere = root.worldBound;
@@ -415,10 +417,10 @@ namespace
 			const RE::NiPoint3 corner{ (i & 1) ? shape.max.x : shape.min.x, (i & 2) ? shape.max.y : shape.min.y, (i & 4) ? shape.max.z : shape.min.z };
 			shape.corners[i] = root.world * corner;
 		}
-		shape.toLocal = root.world.Invert();
-		shape.scale = root.world.scale > 0.0f ? root.world.scale : 1.0f;
+		shape.toLocal             = root.world.Invert();
+		shape.scale               = root.world.scale > 0.0f ? root.world.scale : 1.0f;
 		const RE::NiPoint3 extent = (shape.max - shape.min) * shape.scale;
-		shape.size = std::max({ extent.x, extent.y, extent.z });
+		shape.size                = std::max({ extent.x, extent.y, extent.z });
 		return shape;
 	}
 
@@ -449,7 +451,7 @@ namespace
 			});
 		}
 
-		const RE::NiPoint3 widened = RE::NiPoint3{ corridor, corridor, corridor } / measured.scale;
+		const RE::NiPoint3 widened  = RE::NiPoint3{ corridor, corridor, corridor } / measured.scale;
 		const RE::NiPoint3 eyeLocal = measured.toLocal * view.eye;
 		return std::ranges::any_of(body.targets, [&](const RE::NiPoint3& target) {
 			return SegmentHitsBox(eyeLocal, measured.toLocal * StopBefore(view, body, target), measured.min - widened, measured.max + widened);
@@ -467,18 +469,18 @@ namespace
 			return;
 		}
 
-		const float scale = RE::bhkWorld::GetWorldScale();
+		const float  scale = RE::bhkWorld::GetWorldScale();
 		RE::NiPoint3 start = from;
 		for (int i = 0; i < RAY_HITS; ++i) {
-			const RE::NiPoint3 left = to - start;
-			const float length = left.Length();
+			const RE::NiPoint3 left   = to - start;
+			const float        length = left.Length();
 			if (length <= RAY_STEP) {
 				return;
 			}
 
 			RE::hkpWorldRayCastInput input;
-			input.from = RE::hkVector4(start * scale);
-			input.to = RE::hkVector4(to * scale);
+			input.from       = RE::hkVector4(start * scale);
+			input.to         = RE::hkVector4(to * scale);
 			input.filterInfo = filter;
 
 			RE::hkpWorldRayCastOutput output;
@@ -498,16 +500,16 @@ namespace
 	// What the sight lines hit in front of the body. wide goes HOLD_MARGIN further out, for things that are already hidden
 	struct SightHits
 	{
-		Set<const RE::TESObjectREFR*> hits;
-		Set<const RE::TESObjectREFR*> wide;
+		Set<const RE::TESObjectREFR*>   hits;
+		Set<const RE::TESObjectREFR*>   wide;
 		std::vector<RE::TESObjectREFR*> all;  // both, without duplicates, for anything beyond the search radius
 	};
 
 	SightHits CastSightLines(RE::Actor* subject, const View& view, const Body& body)
 	{
 		SightHits sight;
-		auto* cell = subject->GetParentCell();
-		auto* world = cell ? cell->GetbhkWorld() : nullptr;
+		auto*     cell  = subject->GetParentCell();
+		auto*     world = cell ? cell->GetbhkWorld() : nullptr;
 		if (!world) {
 			return sight;
 		}
@@ -524,7 +526,7 @@ namespace
 		filter.SetCollisionLayer(RAY_LAYER);
 
 		Set<const RE::TESObjectREFR*> either;
-		const auto add = [&](Set<const RE::TESObjectREFR*>& found, RE::TESObjectREFR* ref) {
+		const auto                    add = [&](Set<const RE::TESObjectREFR*>& found, RE::TESObjectREFR* ref) {
 			if (ref && found.insert(ref).second && either.insert(ref).second) {
 				sight.all.push_back(ref);
 			}
@@ -534,10 +536,10 @@ namespace
 			CastRay(*world, filter, view.eye, StopBefore(view, body, target), [&](RE::TESObjectREFR* ref) { add(sight.hits, ref); });
 
 			// Outwards from the body's middle, across the view
-			RE::NiPoint3 out = target - center;
-			out = out - view.forward * out.Dot(view.forward);
+			RE::NiPoint3 out   = target - center;
+			out                = out - view.forward * out.Dot(view.forward);
 			const float length = out.Length();
-			out = length > 1.0f ? out / length : view.up;
+			out                = length > 1.0f ? out / length : view.up;
 			CastRay(*world, filter, view.eye, StopBefore(view, body, target + out * HOLD_MARGIN), [&](RE::TESObjectREFR* ref) { add(sight.wide, ref); });
 		}
 		return sight;
@@ -549,14 +551,14 @@ namespace
 	// piece's own space, widened by TOUCH
 	struct Piece
 	{
-		RE::TESObjectREFR* ref = nullptr;
-		RE::NiTransform toLocal;
-		RE::NiPoint3 min;
-		RE::NiPoint3 max;
+		RE::TESObjectREFR*          ref = nullptr;
+		RE::NiTransform             toLocal;
+		RE::NiPoint3                min;
+		RE::NiPoint3                max;
 		std::array<RE::NiPoint3, 8> corners{};
-		float size = 0.0f;
-		bool inTheWay = false;
-		bool reachesFront = false;  // some of it's nearer the camera than the body
+		float                       size         = 0.0f;
+		bool                        inTheWay     = false;
+		bool                        reachesFront = false;  // some of it's nearer the camera than the body
 	};
 
 	// Skips people, the floor, anything off screen or too big, and whatever the body's in
@@ -592,7 +594,7 @@ namespace
 		void Add(const std::array<RE::NiPoint3, 8>& corners)
 		{
 			for (const auto& corner : corners) {
-				low = { std::min(low.x, corner.x), std::min(low.y, corner.y), std::min(low.z, corner.z) };
+				low  = { std::min(low.x, corner.x), std::min(low.y, corner.y), std::min(low.z, corner.z) };
 				high = { std::max(high.x, corner.x), std::max(high.y, corner.y), std::max(high.z, corner.z) };
 			}
 		}
@@ -604,7 +606,7 @@ namespace
 	// them. Anything bigger than LARGEST only takes its clutter. They come back together too
 	void JoinTouching(const std::vector<Piece>& pieces, std::vector<RE::TESObjectREFR*>& blocking)
 	{
-		std::vector<bool> taken(pieces.size(), false);
+		std::vector<bool>        taken(pieces.size(), false);
 		std::vector<std::size_t> group;
 		for (std::size_t first = 0; first < pieces.size(); ++first) {
 			if (!pieces[first].inTheWay || taken[first]) {
@@ -754,12 +756,12 @@ namespace
 			return;
 		}
 
-		const RE::NiPoint3 feet = subject->GetPosition();
-		const bool moved = !lastSeen.known || view->eye.GetDistance(lastSeen.eye) > 1.0f || view->forward.Dot(lastSeen.forward) < 0.9999f ||
-						   feet.GetDistance(lastSeen.feet) > 1.0f;
-		lastSeen = { view->eye, view->forward, feet, true };
-		sinceMoved = moved ? 0.0f : sinceMoved + elapsed;
-		const bool settling = sinceMoved < SETTLE;
+		const RE::NiPoint3 feet  = subject->GetPosition();
+		const bool         moved = !lastSeen.known || view->eye.GetDistance(lastSeen.eye) > 1.0f || view->forward.Dot(lastSeen.forward) < 0.9999f ||
+		                           feet.GetDistance(lastSeen.feet) > 1.0f;
+		lastSeen                 = { view->eye, view->forward, feet, true };
+		sinceMoved               = moved ? 0.0f : sinceMoved + elapsed;
+		const bool settling      = sinceMoved < SETTLE;
 
 		RE::NiPointer<RE::Actor> mount;
 		if (subject->IsOnMount() && !subject->GetMount(mount)) {
@@ -780,10 +782,10 @@ namespace
 		const SightHits sight = CastSightLines(subject, *view, *body);
 
 		std::vector<RE::TESObjectREFR*> blocking;
-		std::vector<Piece> pieces;
-		std::vector<RE::NiAVObject*> flames;
-		Set<const RE::TESObjectREFR*> visited;
-		const auto visit = [&](RE::TESObjectREFR& ref) {
+		std::vector<Piece>              pieces;
+		std::vector<RE::NiAVObject*>    flames;
+		Set<const RE::TESObjectREFR*>   visited;
+		const auto                      visit = [&](RE::TESObjectREFR& ref) {
 			// Never hide the subject, their horse, anyone framed with them, or anyone they're holding
 			if (!visited.insert(&ref).second || &ref == subject || &ref == mount.get() || &ref == alsoFramed || ref.IsDisabled() ||
 				ref.IsDeleted() || IsHeld(ref, feet, mount.get())) {
@@ -795,12 +797,12 @@ namespace
 				return;
 			}
 
-			const Measured measured = Measure(ShapeOf(ref, *root), *view, *body);
-			const bool hiddenAlready = wasHidden.contains(&ref);
-			bool inTheWay = false;
+			const Measured measured      = Measure(ShapeOf(ref, *root), *view, *body);
+			const bool     hiddenAlready = wasHidden.contains(&ref);
+			bool           inTheWay      = false;
 			if (IsBig(ref, measured)) {
 				const bool hit = sight.hits.contains(&ref) || (hiddenAlready && sight.wide.contains(&ref));
-				inTheWay = hit && measured.onScreen && !measured.holdsBody;
+				inTheWay       = hit && measured.onScreen && !measured.holdsBody;
 			} else {
 				inTheWay = IsInTheWay(measured, *view, *body, hiddenAlready ? HOLD_MARGIN : 0.0f);
 			}
@@ -813,8 +815,8 @@ namespace
 			}
 
 			for (const auto& spot : FlameSpotsOf(ref, *root)) {
-				RE::NiAVObject* drawn = FlameOf(*spot);
-				const float margin = wasHiddenFlame.contains(drawn) ? HOLD_MARGIN : 0.0f;
+				RE::NiAVObject* drawn  = FlameOf(*spot);
+				const float     margin = wasHiddenFlame.contains(drawn) ? HOLD_MARGIN : 0.0f;
 				if (std::ranges::find(flames, drawn) == flames.end() &&
 					IsInTheWay(Measure(SphereAt(spot->world.translate, EFFECT_RADIUS), *view, *body), *view, *body, margin)) {
 					flames.push_back(drawn);

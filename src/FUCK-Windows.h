@@ -21,6 +21,7 @@ struct EditHandles
 
 struct WindowState
 {
+	// clang-format off
 	bool   wasOpen      = false;
 	double openedAt     = -1.0;  // for kFadeIn
 	ImVec2 shownAt{};            // position on its first frame, so it fades out the same way it slid in
@@ -31,6 +32,7 @@ struct WindowState
 	ImVec2 pos{ -1.0f, -1.0f };
 	ImVec2 size{ -1.0f, -1.0f };
 	bool   hasLoadedPos = false;
+	// clang-format on
 
 	// Live state tracking to prevent host chrome from losing input
 	ImVec2 livePos{ -1.0f, -1.0f };
@@ -52,11 +54,13 @@ struct WindowState
 	float                   rotateStart = 0.0f;
 	EditHandles             handles;
 
+	// clang-format off
 	// While scaling, the corner opposite the one being dragged stays put
 	int    pinCorner   = -1;     // 0-3 clockwise from top-left, -1 = none
 	ImVec2 pinPoint{};           // in screen space
 	int    pinFrames   = 0;      // frames left to hold it after letting go, while the size catches up
 	bool   anchorRight = false;  // kAnchorRight, so pos is the top-right corner
+	// clang-format on
 
 	// Where the window was on mouse down, to tell whether the user moved or resized it
 	ImVec2 pressPos{ -FLT_MAX, -FLT_MAX };

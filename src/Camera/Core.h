@@ -6,22 +6,24 @@ namespace Camera
 {
 	struct Config
 	{
-		float kbmPanSpeed     = 8.0f;
-		float kbmRotSpeed     = 1.5f;
-		float kbmRollSpeed    = 1.5f;
+		// clang-format off
+		float kbmPanSpeed     =  8.0f;
+		float kbmRotSpeed     =  1.5f;
+		float kbmRollSpeed    =  1.5f;
 		float kbmZoomFovSpeed = 30.0f;
 
-		float gpPanSpeed     = 100.0f;
-		float gpZoomSpeed    = 100.0f;
-		float gpRotSpeed     = 2.0f;
-		float gpRollSpeed    = 2.0f;
-		float gpFovSpeed     = 30.0f;
-		float gpDeadzone     = 0.25f;
+		float gpPanSpeed      = 100.0f;
+		float gpZoomSpeed     = 100.0f;
+		float gpRotSpeed      =   2.0f;
+		float gpRollSpeed     =   2.0f;
+		float gpFovSpeed      =  30.0f;
+		float gpDeadzone      =   0.25f;
 
-		bool cinematic   = true;
-		bool invertTilt  = false;  // flips tilt, on every device
-		bool invertTurn  = false;  // flips turning the subject, on every device
-		bool invertOrbit = false;  // flips the orbit, on every device
+		bool cinematic        = true;
+		bool invertTilt       = false;  // flips tilt, on every device
+		bool invertTurn       = false;  // flips turning the subject, on every device
+		bool invertOrbit      = false;  // flips the orbit, on every device
+		// clang-format on
 
 		bool HasCustomSpeeds() const;
 	};
@@ -176,9 +178,9 @@ namespace Camera
 		}
 		bool IsDragging() const { return _isDragging; }
 
-		bool HasAnyCamera() const { return IsModified() || _framingBlend > 0.001f; }
-		bool IsModified(bool a_userChangesOnly = false) const;
-		bool IsFovChanged() const { return std::abs(_targetFovOffset - _startFovOffset) > 0.01f; }  // the player changed the FOV from its start
+		bool  HasAnyCamera() const { return IsModified() || _framingBlend > 0.001f; }
+		bool  IsModified(bool a_userChangesOnly = false) const;
+		bool  IsFovChanged() const { return std::abs(_targetFovOffset - _startFovOffset) > 0.01f; }  // the player changed the FOV from its start
 		float GetFovChange() const { return _targetFovOffset - _startFovOffset; }                   // and by how much
 		void  SetFovChange(float a_change) { _targetFovOffset = _startFovOffset + a_change; }
 
@@ -297,6 +299,7 @@ namespace Camera
 		};
 		std::optional<Handover> _handover;
 
+		// clang-format off
 		float                  _framingProgress   = 0.0f;  // linear progress, eased into _framingBlend
 		float                  _framingBlend      = 0.0f;  // 0 = base view, 1 = body
 		float                  _framingDistance   = 0.0f;
@@ -322,6 +325,7 @@ namespace Camera
 		int                    _framingSettleFrames = 0;
 		RE::NiPoint3           _framingCamDelta  { 0.0f, 0.0f, 0.0f };
 		RE::NiPoint3           _framingPivotDelta{ 0.0f, 0.0f, 0.0f };
+		// clang-format on
 
 		// kFollowPose: where the framing's easing to (see FollowFramedPose)
 		bool                 _followPose = false;
@@ -330,6 +334,7 @@ namespace Camera
 		std::optional<float> _framingFacing;  // the subject's facing when framed, so a part follows only once it changes
 		float                _framingDistanceTo = 0.0f;
 
+		// clang-format off
 		// EasePartChange(): progress, and where the framing and moves started from
 		float        _partEase = 1.0f;
 		RE::NiPoint3 _easeFromCam{ 0.0f, 0.0f, 0.0f };
@@ -352,6 +357,7 @@ namespace Camera
 		float        _framingSpread  = 0.0f;     // the gap between two subjects when framed together
 		float        _cameraDistance = 0.0f;     // last camera to pivot distance, which speeds scale by
 		bool         _startedFramed  = false;    // the session opened framed, so the reset gesture frames it again
+		// clang-format on
 
 		// The player's moves from before framing the body, restored when it's turned off. The orbit isn't touched
 		RE::NiPoint3 _unframedOffset{ 0.0f, 0.0f, 0.0f };
@@ -375,8 +381,8 @@ namespace Camera
 		bool         _wasMouseSubjRot  = false;
 		RE::NiPoint3 _headFollow{ 0.0f, 0.0f, 0.0f };  // followHead: eased, so a snapping pose (a weapon swap) doesn't jerk the camera
 
-		float        _turnSpeed        = 0.0f;         // turnCoast: how fast the drag was turning, in radians a second
-		float        _turnCoast        = 0.0f;         // turnCoast: what's left of that after release
+		float _turnSpeed = 0.0f;         // turnCoast: how fast the drag was turning, in radians a second
+		float _turnCoast = 0.0f;         // turnCoast: what's left of that after release
 
 		// The reset gesture: a double middle click, or RB + R3
 		float _sinceMiddleClick  = 0.0f;  // since the last middle click

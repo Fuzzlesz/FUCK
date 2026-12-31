@@ -132,10 +132,10 @@ namespace ImGui
 		bool temp_input_is_active = temp_input_allowed && TempInputIsActive(id);
 
 		// The arrows at either end. Clicking steps the value, holding repeats, and the rest of the box drags it
-		const auto   arrow     = MANAGER(IconFont)->GetStepperRight();
-		const float  scale     = GetDynamicWidgetScale();
-		const float  aspect    = arrow && arrow->imageSize.y > 0.0f ? arrow->imageSize.x / arrow->imageSize.y : 1.0f;
-		const float  arrowH    = std::min(20.0f * scale, bb.GetHeight() - 4.0f);
+		const auto   arrow  = MANAGER(IconFont)->GetStepperRight();
+		const float  scale  = GetDynamicWidgetScale();
+		const float  aspect = arrow && arrow->imageSize.y > 0.0f ? arrow->imageSize.x / arrow->imageSize.y : 1.0f;
+		const float  arrowH = std::min(20.0f * scale, bb.GetHeight() - 4.0f);
 		const ImVec2 arrowSize(arrowH * aspect, arrowH);
 		const float  inset     = 6.0f * scale;
 		const float  arrowZone = arrow ? inset * 2.0f + arrowSize.x : 0.0f;
@@ -143,7 +143,8 @@ namespace ImGui
 		int hoveredArrow = 0;  // -1 left, 1 right
 		if (h && arrow && g.ActiveId != id && MANAGER(Input)->CanNavigateWithMouse()) {
 			const float mouseX = g.IO.MousePos.x;
-			hoveredArrow       = mouseX < bb.Min.x + arrowZone ? -1 : mouseX > bb.Max.x - arrowZone ? 1 : 0;
+			hoveredArrow       = mouseX < bb.Min.x + arrowZone ? -1 : mouseX > bb.Max.x - arrowZone ? 1 :
+			                                                                                          0;
 		}
 
 		bool changed = false;
@@ -182,7 +183,8 @@ namespace ImGui
 		}
 
 		bool        active   = (g.ActiveId == id);
-		const ImU32 frameCol = GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+		const ImU32 frameCol = GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered :
+																				 ImGuiCol_FrameBg);
 		if (UseInvertedCorners())
 			AddThemedRectFilled(window->DrawList, bb, frameCol, GetFrameRounding());
 		else
@@ -293,7 +295,9 @@ namespace ImGui
 
 		// Rounded like a full frame, but scaled to the track's height, so it matches other widgets
 		const float trackRounding = GetFrameRounding() * (trackH / bb.GetHeight());
-		AddThemedRectFilled(window->DrawList, track, GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), trackRounding);
+		AddThemedRectFilled(window->DrawList, track, GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered :
+																									   ImGuiCol_FrameBg),
+			trackRounding);
 		DrawWidgetBorder(window->DrawList, track, IsWidgetFocused(id) || active || h, trackRounding);
 
 		if (grab.Max.x > grab.Min.x) {
@@ -406,7 +410,9 @@ namespace ImGui
 
 		// Rounded like a full frame, but scaled to the track's width, so it matches other widgets
 		const float trackRounding = GetFrameRounding() * (trackW / bb.GetWidth());
-		AddThemedRectFilled(window->DrawList, track, GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), trackRounding);
+		AddThemedRectFilled(window->DrawList, track, GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered :
+																									   ImGuiCol_FrameBg),
+			trackRounding);
 		DrawWidgetBorder(window->DrawList, track, IsWidgetFocused(id) || active || h, trackRounding);
 
 		if (grab.Max.y > grab.Min.y) {
@@ -556,9 +562,11 @@ namespace ImGui
 
 		float scale = GetDynamicWidgetScale();
 
+		// clang-format off
 		PushStyleColor(ImGuiCol_FrameBg,        GetUserStyleColorVec4(USER_STYLE::kComboBoxTextBox));
 		PushStyleColor(ImGuiCol_FrameBgHovered, GetUserStyleColorVec4(USER_STYLE::kComboBoxTextBox));
 		PushStyleColor(ImGuiCol_FrameBgActive,  GetUserStyleColorVec4(USER_STYLE::kComboBoxTextBox));
+		// clang-format on
 
 		PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 		PushStyleVar(ImGuiStyleVar_GrabMinSize, std::max(10.0f * scale, GetStyle().GrabMinSize));
@@ -652,17 +660,17 @@ namespace ImGui
 		LeftLabel(label);
 		PopStyleVar();
 		auto [hovered, left, right] = CenteredTextWithArrows(label, text);
-		ImGuiContext& g = *GImGui;
+		ImGuiContext& g             = *GImGui;
 		if (!(g.CurrentItemFlags & ImGuiItemFlags_Disabled) && !g.IO.WantTextInput) {
 			// Moving left or right from here changes the value. ImGui handles the other directions and Tab
 			if (IsItemFocused() && g.NavWindow == GetCurrentWindow() && g.NavMoveSubmitted &&
-			    (g.NavMoveDir == ImGuiDir_Left || g.NavMoveDir == ImGuiDir_Right)) {
-				left  |= g.NavMoveDir == ImGuiDir_Left;
+				(g.NavMoveDir == ImGuiDir_Left || g.NavMoveDir == ImGuiDir_Right)) {
+				left |= g.NavMoveDir == ImGuiDir_Left;
 				right |= g.NavMoveDir == ImGuiDir_Right;
 				NavMoveRequestCancel();
 			} else if (hovered && !g.NavMoveSubmitted) {
 				// For cursor mode, and wherever WASD isn't mapped to navigation
-				left  |= IsKeyPressed(ImGuiKey_A, false) || IsKeyPressed(ImGuiKey_GamepadDpadLeft, false);
+				left |= IsKeyPressed(ImGuiKey_A, false) || IsKeyPressed(ImGuiKey_GamepadDpadLeft, false);
 				right |= IsKeyPressed(ImGuiKey_D, false) || IsKeyPressed(ImGuiKey_GamepadDpadRight, false);
 			}
 		}

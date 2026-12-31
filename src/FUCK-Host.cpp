@@ -5,19 +5,19 @@
 
 #include "ImGui/Graphics.h"
 #include "ImGui/IconsFonts.h"
-#include "System/ModelRender.h"
 #include "ImGui/Overlays.h"
 #include "ImGui/Renderer.h"
 #include "ImGui/Styles.h"
 #include "ImGui/Util.h"
 #include "ImGui/Widgets.h"
+#include "System/ModelRender.h"
 
 #include "System/Favourites.h"
 #include "System/Freeze.h"
 #include "System/Hotkeys.h"
+#include "System/Input.h"
 #include "System/ItemPreview.h"
 #include "System/Obstructions.h"
-#include "System/Input.h"
 #include "System/Settings.h"
 #include "System/Utils.h"
 
@@ -248,15 +248,15 @@ namespace FUCK::Host
 		ImGuiWindow* window = ImGui::GetCurrentWindow();
 		if (window->SkipItems)
 			return;
-		const float  scale   = ImGui::GetDynamicWidgetScale();
-		const float  padY    = 7.0f * scale;
-		const float  fontH   = ImGui::GetFontSize();
-		const float  rowH    = std::max(ImGui::GetFrameHeight(), fontH + padY * 2.0f);
-		const float  boxTop  = std::floor((rowH - (fontH + padY * 2.0f)) * 0.5f);
-		const float  nudge   = std::round(ImGui::Styles::GetSingleton()->user.buttonTextOffset.y * scale);
-		window->DC.CurrLineSize.y         = std::max(window->DC.CurrLineSize.y, rowH);
+		const float scale         = ImGui::GetDynamicWidgetScale();
+		const float padY          = 7.0f * scale;
+		const float fontH         = ImGui::GetFontSize();
+		const float rowH          = std::max(ImGui::GetFrameHeight(), fontH + padY * 2.0f);
+		const float boxTop        = std::floor((rowH - (fontH + padY * 2.0f)) * 0.5f);
+		const float nudge         = std::round(ImGui::Styles::GetSingleton()->user.buttonTextOffset.y * scale);
+		window->DC.CurrLineSize.y = std::max(window->DC.CurrLineSize.y, rowH);
 		// Keep it inside the row, so a theme's offset can't make the line taller than the button
-		const float  base    = std::min(boxTop + padY + nudge, rowH - fontH);
+		const float base                  = std::min(boxTop + padY + nudge, rowH - fontH);
 		window->DC.CurrLineTextBaseOffset = std::max(window->DC.CurrLineTextBaseOffset, base);
 	}
 	static void GetContentRegionAvail_Impl(float* x, float* y)
@@ -461,7 +461,7 @@ namespace FUCK::Host
 	}
 
 	// Shared with the loader, so releasing an image can't free it while it's loading in the background
-	static std::mutex                                                g_requestedLock;
+	static std::mutex                                                 g_requestedLock;
 	static std::unordered_map<void*, std::shared_ptr<ImGui::Texture>> g_requested;
 
 	static void* RequestImage_Impl(const FUCK::ImageRequest* request)
@@ -476,7 +476,7 @@ namespace FUCK::Host
 		if (!options.path || !*options.path)
 			return nullptr;
 
-		auto texture = std::make_shared<ImGui::Texture>(SKSE::stl::utf8_to_utf16(options.path).value_or(L""));
+		auto                      texture = std::make_shared<ImGui::Texture>(SKSE::stl::utf8_to_utf16(options.path).value_or(L""));
 		const ImGui::ImageOptions image{
 			.scale     = options.scale,
 			.maxSize   = options.maxSize,
@@ -904,13 +904,14 @@ namespace FUCK::Host
 		auto* srv = GetSRV(user_texture_id);
 		if (!srv)
 			return false;
-		const bool   pressed = ImGui::InvisibleButton(str_id, ImVec2(x, y));
-		const ImVec2 mn      = ImGui::GetItemRectMin();
-		const ImVec2 mx      = ImGui::GetItemRectMax();
-		const float  r       = std::min(ImGui::GetStyle().FrameRounding, std::min(mx.x - mn.x, mx.y - mn.y) * 0.5f);
-		const bool   lit     = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavActive);
-		const ImGuiCol edge  = ImGui::IsItemActive() ? ImGuiCol_ButtonActive : lit ? ImGuiCol_ButtonHovered : ImGuiCol_Border;
-		auto*        dl      = ImGui::GetWindowDrawList();
+		const bool     pressed = ImGui::InvisibleButton(str_id, ImVec2(x, y));
+		const ImVec2   mn      = ImGui::GetItemRectMin();
+		const ImVec2   mx      = ImGui::GetItemRectMax();
+		const float    r       = std::min(ImGui::GetStyle().FrameRounding, std::min(mx.x - mn.x, mx.y - mn.y) * 0.5f);
+		const bool     lit     = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavActive);
+		const ImGuiCol edge    = ImGui::IsItemActive() ? ImGuiCol_ButtonActive : lit ? ImGuiCol_ButtonHovered :
+		                                                                               ImGuiCol_Border;
+		auto*          dl      = ImGui::GetWindowDrawList();
 		ImGui::AddThemedImage(dl, reinterpret_cast<ImTextureID>(srv), ImRect(mn, mx), ImVec2(0, 0), ImVec2(1, 1), ImGui::ColorConvertFloat4ToU32(tint ? *tint : ImVec4(1, 1, 1, 1)), r);
 		ImGui::AddThemedRect(dl, ImRect(mn, mx), ImGui::GetColorU32(edge), r, std::max(1.0f, ImGui::GetFontSize() * 0.08f));
 		return pressed;
@@ -1197,10 +1198,10 @@ namespace FUCK::Host
 		return true;
 	}
 
-	static bool SaveCameraPreset_Impl(ICameraClient* client, const char* name, bool withSubject) { return MANAGER(Camera)->SavePreset(client, name, withSubject); }
-	static bool LoadCameraPreset_Impl(ICameraClient* client, const char* name) { return MANAGER(Camera)->LoadPreset(client, name); }
-	static bool DeleteCameraPreset_Impl(ICameraClient* client, const char* name) { return MANAGER(Camera)->DeletePreset(client, name); }
-	static int  GetCameraPresetCount_Impl(ICameraClient* client) { return MANAGER(Camera)->GetPresetCount(client); }
+	static bool        SaveCameraPreset_Impl(ICameraClient* client, const char* name, bool withSubject) { return MANAGER(Camera)->SavePreset(client, name, withSubject); }
+	static bool        LoadCameraPreset_Impl(ICameraClient* client, const char* name) { return MANAGER(Camera)->LoadPreset(client, name); }
+	static bool        DeleteCameraPreset_Impl(ICameraClient* client, const char* name) { return MANAGER(Camera)->DeletePreset(client, name); }
+	static int         GetCameraPresetCount_Impl(ICameraClient* client) { return MANAGER(Camera)->GetPresetCount(client); }
 	static const char* GetCameraPresetName_Impl(ICameraClient* client, int index) { return MANAGER(Camera)->GetPresetName(client, index); }
 
 	static bool DrawCameraPresets_Impl(ICameraClient* client, float width) { return MANAGER(Camera)->DrawPresets(client, width); }
@@ -1308,20 +1309,20 @@ namespace FUCK::Host
 		using U = ImGui::USER_STYLE;
 		U style = U::kTabBorderActive;
 		switch (static_cast<T>(which)) {
-		case T::kTextHovered:         style = U::kTextHovered; break;
-		case T::kHeaderText:          style = U::kHeaderText; break;
-		case T::kNavHighlight:        style = U::kNavHighlight; break;
-		case T::kSeparator:           style = U::kSeparator; break;
-		case T::kTabBorder:           style = U::kTabBorder; break;
-		case T::kTabBorderActive:     style = U::kTabBorderActive; break;
-		case T::kWidgetBorder:        style = U::kWidgetBorder; break;
-		case T::kWidgetBorderActive:  style = U::kWidgetBorderActive; break;
+		case T::kTextHovered:        style = U::kTextHovered; break;
+		case T::kHeaderText:         style = U::kHeaderText; break;
+		case T::kNavHighlight:       style = U::kNavHighlight; break;
+		case T::kSeparator:          style = U::kSeparator; break;
+		case T::kTabBorder:          style = U::kTabBorder; break;
+		case T::kTabBorderActive:    style = U::kTabBorderActive; break;
+		case T::kWidgetBorder:       style = U::kWidgetBorder; break;
+		case T::kWidgetBorderActive: style = U::kWidgetBorderActive; break;
 		}
 		const ImVec4 col = ImGui::GetUserStyleColorVec4(style);
-		*r = col.x;
-		*g = col.y;
-		*b = col.z;
-		*a = col.w;
+		*r               = col.x;
+		*g               = col.y;
+		*b               = col.z;
+		*a               = col.w;
 	}
 
 	static bool ButtonEx_Impl(const char* label, bool selected, float minTextWidth)
@@ -1924,6 +1925,7 @@ namespace FUCK::Host
 			.ReadMeshMaterial          = ReadMeshMaterial_Impl,
 			.FilterBox                 = FilterBox_Impl,
 
+			// clang-format off
 			// Version 10
 			.SetCameraStartView        = SetCameraStartView_Impl,
 			.IsFavourite               = IsFavourite_Impl,
@@ -1944,6 +1946,7 @@ namespace FUCK::Host
 			// Version 12
 			.OpenTool                  = OpenTool_Impl,
 			.EaseCamera                = EaseCamera_Impl
+			// clang-format on
 		};
 		return &api;
 	}

@@ -5,14 +5,17 @@ AlignConsecutiveAssignments: 'true'
 AlignConsecutiveBitFields: 'false'
 AlignConsecutiveDeclarations: 'true'
 AlignConsecutiveMacros: 'true'
+AlignConsecutiveShortCaseStatements:
+    Enabled: 'true'
 AlignEscapedNewlines: Left
 AlignOperands: Align
-AlignTrailingComments: 'true'
+AlignTrailingComments:
+    Kind: Leave
 AllowAllArgumentsOnNextLine: 'false'
 AllowAllConstructorInitializersOnNextLine: 'false'
 AllowAllParametersOfDeclarationOnNextLine: 'false'
 AllowShortBlocksOnASingleLine: Empty
-AllowShortCaseLabelsOnASingleLine: 'false'
+AllowShortCaseLabelsOnASingleLine: 'true'
 AllowShortEnumsOnASingleLine: 'true'
 AllowShortFunctionsOnASingleLine: All
 AllowShortIfStatementsOnASingleLine: Never

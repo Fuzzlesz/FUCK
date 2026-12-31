@@ -38,7 +38,7 @@ namespace GameFonts
 
 		struct Config
 		{
-			std::vector<std::string>             libraries;
+			std::vector<std::string>              libraries;
 			std::array<std::optional<Mapping>, 3> faces;
 		};
 
@@ -168,9 +168,9 @@ namespace GameFonts
 
 			std::vector<Contour> contours;
 			auto                 current = [&]() -> Contour& {
-                if (contours.empty())
-                    contours.push_back({ { x, y, true } });
-                return contours.back();
+				if (contours.empty())
+					contours.push_back({ { x, y, true } });
+				return contours.back();
 			};
 
 			while (true) {
@@ -180,8 +180,8 @@ namespace GameFonts
 						break;
 					if (flags & 0x01) {
 						const int moveBits = static_cast<int>(bits.U(5));
-						x = bits.S(moveBits);
-						y = bits.S(moveBits);
+						x                  = bits.S(moveBits);
+						y                  = bits.S(moveBits);
 						contours.push_back({ { x, y, true } });
 					}
 					if (flags & 0x02)
@@ -238,7 +238,7 @@ namespace GameFonts
 			const bool        wideCodes   = flags & 0x04;
 			const std::size_t table       = pos;
 			auto              offsetAt    = [&](std::size_t a_index) -> std::size_t {
-                return wideOffsets ? Read<std::uint32_t>(a_data, a_size, table + a_index * 4) : Read<std::uint16_t>(a_data, a_size, table + a_index * 2);
+				return wideOffsets ? Read<std::uint32_t>(a_data, a_size, table + a_index * 4) : Read<std::uint16_t>(a_data, a_size, table + a_index * 2);
 			};
 
 			font.glyphs.reserve(count);
@@ -278,9 +278,9 @@ namespace GameFonts
 
 			std::optional<SwfFont> anyWeight;
 			while (pos + 2 <= size) {
-				const auto   header = Read<std::uint16_t>(data, size, pos);
-				const auto   type   = header >> 6;
-				std::size_t  length = header & 0x3F;
+				const auto  header = Read<std::uint16_t>(data, size, pos);
+				const auto  type   = header >> 6;
+				std::size_t length = header & 0x3F;
 				pos += 2;
 				if (length == 0x3F) {
 					length = Read<std::uint32_t>(data, size, pos);
@@ -290,7 +290,7 @@ namespace GameFonts
 					break;
 
 				if (type == 75) {
-					const auto nameLength = Read<std::uint8_t>(data, size, pos + 4);
+					const auto  nameLength = Read<std::uint8_t>(data, size, pos + 4);
 					std::string name(reinterpret_cast<const char*>(data + pos + 5), std::min<std::size_t>(nameLength, length - 5));
 					name.erase(std::find(name.begin(), name.end(), '\0'), name.end());
 					if (name == a_mapping.font) {
@@ -340,11 +340,11 @@ namespace GameFonts
 			// TrueType wants an empty .notdef glyph first
 			const std::size_t count = a_font.glyphs.size() + 1;
 
-			Writer               glyf;
+			Writer                     glyf;
 			std::vector<std::uint32_t> loca;
-			std::int32_t         xMin = INT32_MAX, yMin = INT32_MAX, xMax = INT32_MIN, yMax = INT32_MIN;
-			std::uint16_t        maxPoints = 0, maxContours = 0;
-			std::int32_t         xHeight = 0, capHeight = 0;
+			std::int32_t               xMin = INT32_MAX, yMin = INT32_MAX, xMax = INT32_MIN, yMax = INT32_MIN;
+			std::uint16_t              maxPoints = 0, maxContours = 0;
+			std::int32_t               xHeight = 0, capHeight = 0;
 
 			// FreeType places glyphs by their left edge, so keep these for spacing
 			std::vector<std::int32_t> bearings(count, 0);
@@ -608,10 +608,10 @@ namespace GameFonts
 			tables["glyf"] = std::move(glyf);
 
 			// The table directory, sorted by tag (std::map already is)
-			Writer         file;
-			const auto     tableCount = static_cast<std::uint32_t>(tables.size());
-			std::uint32_t  search     = 1;
-			std::uint32_t  log        = 0;
+			Writer        file;
+			const auto    tableCount = static_cast<std::uint32_t>(tables.size());
+			std::uint32_t search     = 1;
+			std::uint32_t log        = 0;
 			while (search * 2 <= tableCount) {
 				search *= 2;
 				++log;

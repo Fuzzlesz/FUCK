@@ -713,10 +713,10 @@ namespace ImGui
 
 		// Cancel any pending move or init request, or it's applied to a cleared window next frame and crashes
 		NavMoveRequestCancel();
-		g.NavInitRequest          = false;
-		g.NavInitRequestFromMove  = false;
-		g.NavInitResult.ID        = 0;
-		g.NavNextActivateId       = 0;
+		g.NavInitRequest         = false;
+		g.NavInitRequestFromMove = false;
+		g.NavInitResult.ID       = 0;
+		g.NavNextActivateId      = 0;
 		SetWindowFocus(nullptr);
 
 		ClearActiveID();

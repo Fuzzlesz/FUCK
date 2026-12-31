@@ -366,7 +366,7 @@ namespace ModelRender
 			if (bounds) {
 				const render::Camera camera{ .yaw = a_request.yaw, .pitch = a_request.pitch, .margin = a_request.margin };
 				auto                 light = render::PortraitLight(camera);
-				light.shadow = kPortraitShadow;
+				light.shadow               = kPortraitShadow;
 				const render::Scene scene{
 					.meshes      = meshes,
 					.view        = render::Frame(*bounds, camera),

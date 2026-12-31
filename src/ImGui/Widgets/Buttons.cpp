@@ -280,7 +280,7 @@ namespace ImGui
 		// Centred by its capitals, like icons are. The line's own middle sits lower because of descenders
 		const float capAbove = MANAGER(IconFont)->GetCapMiddle(GetFont()) * GetFontSize();
 		const float headY    = std::floor(head.y + rowH * 0.5f - (GetFontBaked()->Ascent - capAbove));
-		const ImU32 headCol = GetColorU32(ImGuiCol_Text);
+		const ImU32 headCol  = GetColorU32(ImGuiCol_Text);
 		if (title)
 			window->DrawList->AddText({ head.x, headY }, headCol, title, FindRenderedTextEnd(title));
 		for (int c = 0; c < columnCount; ++c) {
@@ -513,10 +513,10 @@ namespace ImGui
 	// The bar takes its width from the work rect, so narrow that for the call to leave room
 	bool BeginTabBarWithTrailing(const char* str_id, float a_trailingWidth, ImGuiTabBarFlags flags)
 	{
-		ImGuiWindow* window = GetCurrentWindow();
-		const float  right  = window->WorkRect.Max.x;
+		ImGuiWindow* window    = GetCurrentWindow();
+		const float  right     = window->WorkRect.Max.x;
 		window->WorkRect.Max.x = std::max(window->DC.CursorPos.x, right - a_trailingWidth - GetStyle().ItemSpacing.x);
-		const bool open = BeginTabBarEx(str_id, flags);
+		const bool open        = BeginTabBarEx(str_id, flags);
 		window->WorkRect.Max.x = right;
 		return open;
 	}
@@ -1165,7 +1165,7 @@ namespace ImGui
 			PopFont();
 			a_out.nameCut = cut;
 
-			const ImU32 col = a_desc.nameColor.w > 0.0f                         ? GetColorU32(a_desc.nameColor) :
+			const ImU32 col = a_desc.nameColor.w > 0.0f                   ? GetColorU32(a_desc.nameColor) :
 			                  (a_out.hovered || focus || a_desc.selected) ? GetUserStyleColorU32(USER_STYLE::kTextHovered) :
 			                                                                GetColorU32(ImGuiCol_Text);
 			drawList->AddText(GetFont(), size, ImVec2(min.x + std::max(0.0f, (a_desc.side - tsz.x) * 0.5f), picture.Max.y + (max.y - picture.Max.y - tsz.y) * 0.5f), col, label.c_str());

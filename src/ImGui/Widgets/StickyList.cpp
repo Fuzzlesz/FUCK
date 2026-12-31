@@ -15,11 +15,11 @@ namespace ImGui
 			float       height = 0.0f;
 
 			// The caller can pop these before EndStickyList() draws the pinned copy
-			ImFont*     font = nullptr;
-			float       fontSizeBase = 0.0f;
-			ImVec2      framePadding;
-			ImVec2      itemInnerSpacing;
-			float       frameRounding = 0.0f;
+			ImFont* font         = nullptr;
+			float   fontSizeBase = 0.0f;
+			ImVec2  framePadding;
+			ImVec2  itemInnerSpacing;
+			float   frameRounding = 0.0f;
 		};
 
 		struct StickyList
@@ -230,13 +230,13 @@ namespace ImGui
 
 		// Measure the header after its row gap, as a pinned one doesn't have it
 		AddRowSpacing();
-		Section& sec = list.current;
-		sec.label    = label;
-		sec.count    = count;
-		sec.stateId  = id;
-		sec.userOpen = open;
-		sec.min      = window->DC.CursorPos;
-		sec.height   = CalcHeaderHeight(label);
+		Section& sec         = list.current;
+		sec.label            = label;
+		sec.count            = count;
+		sec.stateId          = id;
+		sec.userOpen         = open;
+		sec.min              = window->DC.CursorPos;
+		sec.height           = CalcHeaderHeight(label);
 		sec.font             = GetFont();
 		sec.fontSizeBase     = g.FontSizeBase;
 		sec.framePadding     = g.Style.FramePadding;

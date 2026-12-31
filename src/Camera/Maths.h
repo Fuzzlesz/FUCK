@@ -98,9 +98,9 @@ namespace Camera::Maths
 	// Turns a camera around a pivot to the front of the subject, keeping its height and pitch. Headings go from +Y towards +X
 	inline void TurnToFront(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, const RE::NiPoint3& a_pivot, float a_subjectHeading)
 	{
-		const float turn = a_subjectHeading + std::numbers::pi_v<float> - std::atan2(a_rotate.entry[0][1], a_rotate.entry[1][1]);
-		const float c    = std::cos(turn);
-		const float s    = std::sin(turn);
+		const float turn   = a_subjectHeading + std::numbers::pi_v<float> - std::atan2(a_rotate.entry[0][1], a_rotate.entry[1][1]);
+		const float c      = std::cos(turn);
+		const float s      = std::sin(turn);
 		const auto  turned = [&](const RE::NiPoint3& a_v) { return RE::NiPoint3{ a_v.x * c + a_v.y * s, a_v.y * c - a_v.x * s, a_v.z }; };
 
 		const RE::NiPoint3 offset = turned(a_translate - a_pivot);
@@ -175,16 +175,16 @@ namespace Camera::Maths
 			const float          trace = e[0][0] + e[1][1] + e[2][2];
 			if (trace > 0.0f) {
 				const float s = std::sqrt(trace + 1.0f) * 2.0f;
-				q = { 0.25f * s, (e[2][1] - e[1][2]) / s, (e[0][2] - e[2][0]) / s, (e[1][0] - e[0][1]) / s };
+				q             = { 0.25f * s, (e[2][1] - e[1][2]) / s, (e[0][2] - e[2][0]) / s, (e[1][0] - e[0][1]) / s };
 			} else if (e[0][0] > e[1][1] && e[0][0] > e[2][2]) {
 				const float s = std::sqrt(1.0f + e[0][0] - e[1][1] - e[2][2]) * 2.0f;
-				q = { (e[2][1] - e[1][2]) / s, 0.25f * s, (e[0][1] + e[1][0]) / s, (e[0][2] + e[2][0]) / s };
+				q             = { (e[2][1] - e[1][2]) / s, 0.25f * s, (e[0][1] + e[1][0]) / s, (e[0][2] + e[2][0]) / s };
 			} else if (e[1][1] > e[2][2]) {
 				const float s = std::sqrt(1.0f + e[1][1] - e[0][0] - e[2][2]) * 2.0f;
-				q = { (e[0][2] - e[2][0]) / s, (e[0][1] + e[1][0]) / s, 0.25f * s, (e[1][2] + e[2][1]) / s };
+				q             = { (e[0][2] - e[2][0]) / s, (e[0][1] + e[1][0]) / s, 0.25f * s, (e[1][2] + e[2][1]) / s };
 			} else {
 				const float s = std::sqrt(1.0f + e[2][2] - e[0][0] - e[1][1]) * 2.0f;
-				q = { (e[1][0] - e[0][1]) / s, (e[0][2] + e[2][0]) / s, (e[1][2] + e[2][1]) / s, 0.25f * s };
+				q             = { (e[1][0] - e[0][1]) / s, (e[0][2] + e[2][0]) / s, (e[1][2] + e[2][1]) / s, 0.25f * s };
 			}
 			return q;
 		};
@@ -376,7 +376,7 @@ namespace Camera::Maths
 		// Solved in perspective, so the top and bottom land on the area's edges
 		const float topEdge = (a_rect.centreY + halfHeight) * a_tanHalfV;
 		const float botEdge = (a_rect.centreY - halfHeight) * a_tanHalfV;
-		float depth = ((topUp - botUp) - topEdge * topFwd + botEdge * botFwd) / (topEdge - botEdge);
+		float       depth   = ((topUp - botUp) - topEdge * topFwd + botEdge * botFwd) / (topEdge - botEdge);
 		if (depth < 1.0f)
 			return std::nullopt;
 
@@ -389,7 +389,7 @@ namespace Camera::Maths
 			const float     across    = halfHeight * a_tanHalfV;
 			for (const auto& side : { a_body.sideA, a_body.sideB }) {
 				const auto offset = side - a_body.centre;
-				depth = std::max(depth, (std::abs(offset.Dot(right)) + SHOULDERS) / across - offset.Dot(forward));
+				depth             = std::max(depth, (std::abs(offset.Dot(right)) + SHOULDERS) / across - offset.Dot(forward));
 			}
 			lift = a_rect.centreY * a_tanHalfV * ((topFwd + botFwd) * 0.5f + depth) - (topUp + botUp) * 0.5f;
 		}

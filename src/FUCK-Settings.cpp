@@ -48,7 +48,7 @@ namespace
 		std::vector<TableRow>           rows;
 		std::vector<std::string>        groupPaths;  // in display order, for "Move to Group"
 		std::unordered_set<std::string> collapsed;   // for this session
-		char                            filter[128]  = "";
+		char                            filter[128] = "";
 		std::string                     builtFilter;
 		std::uint32_t                   builtVersion = 0;
 		bool                            dirty        = true;
@@ -126,7 +126,6 @@ void SettingsTool::Draw()
 		// TAB 1: GENERAL
 		// --------------------------------------------------
 		if (FUCK::BeginTabItem("$FUCK_Settings_Tab"_T)) {
-
 			FUCK::Header("$FUCK_Settings_Behaviour"_T);
 
 			FUCK::DrawManagedHotkey("$FUCK_Settings_Hotkey"_T, hotkey);
@@ -423,7 +422,7 @@ void SettingsTool::Draw()
 								favourites.push_back(k);
 						}
 						for (const auto& k : favourites) {
-							manager->_groupOverrides[k].isFavourited = false;
+							manager->_groupOverrides[k].isFavourited                          = false;
 							manager->_groupOverrides[from + k.substr(to.size())].isFavourited = true;
 						}
 					}
@@ -623,7 +622,6 @@ void SettingsTool::Draw()
 					T.dirty = true;
 				};
 
-
 				auto findToolOver = [&](const std::string& a_key) -> const FUCKMan::ToolOverrideState* {
 					auto it = manager->_toolOverrides.find(a_key);
 					return it != manager->_toolOverrides.end() ? &it->second : nullptr;
@@ -775,7 +773,7 @@ void SettingsTool::Draw()
 					// Test against the whole row, as the clip rect is only the current column. Leaves out rows under the frozen header
 					const ImVec2 mousePos   = ImGui::GetIO().MousePos;
 					const bool   rowHovered = ImGui::IsMouseHoveringRect(rowMin, rowMax, false) && bodyRect.Contains(mousePos) &&
-					                        ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+					                          ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
 					// Copied, as changes below can move the override in memory
 					const auto*       toolOver       = row.tool ? findToolOver(row.key) : nullptr;
@@ -850,8 +848,8 @@ void SettingsTool::Draw()
 					} else {
 						DrawIndent(row.depth);
 
-						const ImVec2 p = ImGui::GetCursorScreenPos();
-						const float  w = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+						const ImVec2 p         = ImGui::GetCursorScreenPos();
+						const float  w         = std::max(1.0f, ImGui::GetContentRegionAvail().x);
 						const bool   filtering = T.filter[0] != '\0';
 
 						if (ImGui::InvisibleButton("##Collapse", ImVec2(w, rowH)) && !filtering) {
@@ -866,7 +864,7 @@ void SettingsTool::Draw()
 						float textX     = p.x;
 						auto  iconArrow = IconFont::Manager::GetSingleton()->GetStepperRight();
 						if (iconArrow) {
-							float  aspect  = iconArrow->imageSize.y > 0.0f ? (iconArrow->imageSize.x / iconArrow->imageSize.y) : 1.0f;
+							float aspect = iconArrow->imageSize.y > 0.0f ? (iconArrow->imageSize.x / iconArrow->imageSize.y) : 1.0f;
 							// Centred in the wider of its two sizes, so the arrow and name don't shift when the group opens or closes
 							auto   ap      = ImGui::CalcArrowIconParams(aspect, !row.collapsed, rowH, 20.0f * tableScale, 1.0f);
 							float  slotW   = std::max(ap.drawSize.x, ap.drawSize.y);
@@ -1160,7 +1158,6 @@ void SettingsTool::Draw()
 		// TAB 3: STYLES
 		// --------------------------------------------------
 		if (FUCK::BeginTabItem("$FUCK_Styles_Title"_T)) {
-
 			FUCK::Header("$FUCK_Styles_Presets"_T);
 
 			const auto& presets           = style->GetPresets();

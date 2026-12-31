@@ -11,6 +11,7 @@ namespace Hotkeys
 	{
 		using Hotkey = FUCK::ManagedHotkey;
 
+		// clang-format off
 		const FUCK::INI::Fields<Hotkey> kToggleFields{ "Hotkeys", {
 			{ "iToggleFUCK_Key",    &Hotkey::kKey  },
 			{ "iToggleFUCK_Mod1",   &Hotkey::kMod1 },
@@ -19,6 +20,7 @@ namespace Hotkeys
 			{ "iToggleFUCK_GPMod1", &Hotkey::gMod1 },
 			{ "iToggleFUCK_GPMod2", &Hotkey::gMod2 },
 		} };
+		// clang-format on
 	}
 
 	void Manager::LoadHotKeys(const CSimpleIniA& a_ini)
@@ -71,9 +73,11 @@ namespace Hotkeys
 
 	std::uint32_t Manager::EscapeKey()
 	{
+		// clang-format off
 		return (FUCK::GetInputDevice() == FUCK::InputDevice::kGamepad)
 		? Input::Keymap::kGPBase + SKSE::InputMap::kGamepadButtonOffset_B
 		: Input::Keymap::AsKey(KEY::kEscape);
+		// clang-format on
 	}
 
 	const IconFont::IconTexture* Manager::EscapeIcon() const

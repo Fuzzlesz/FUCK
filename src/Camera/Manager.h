@@ -68,7 +68,7 @@ namespace Camera
 			float            elapsed = 0.0f;
 		};
 		std::optional<ViewEase> viewEase;
-		bool          turnsHeading = false;  // see TurnsHeading()
+		bool                    turnsHeading = false;  // see TurnsHeading()
 
 		// The game camera's free look, restored after MatchMovementToView() changes it
 		std::optional<float> gameFreeRotation;
@@ -86,7 +86,7 @@ namespace Camera
 			float                elapsed = 0.0f;
 		};
 		std::optional<TurnBack> turnBack;
-		float                tilt = 0.0f;  // offset bases: radians the camera's tilted down, from startTilt or SetCameraStartView()
+		float                   tilt = 0.0f;  // offset bases: radians the camera's tilted down, from startTilt or SetCameraStartView()
 
 		// The pose to land on at the next update, from SetCameraPose() or kStartFromView. The latter then eases to the session's start
 		std::optional<FUCK::CameraPose> pendingPose;
@@ -168,7 +168,7 @@ namespace Camera
 		bool SetView(FUCK::ICameraClient* a_client, const FUCK::CameraView* a_view, bool a_eased);
 		bool SetSubjectYaw(FUCK::ICameraClient* a_client, float a_yaw, bool a_eased);
 		bool EaseView(FUCK::ICameraClient* a_client, float a_seconds);
-		void ForgetCamera(std::string_view a_context);  // clears what kRememberCamera saved for a context
+		void ForgetCamera(std::string_view a_context);   // clears what kRememberCamera saved for a context
 		bool IsBodyFramed(const FUCK::ICameraClient* a_client) const;
 
 		// Offset bases only
@@ -242,13 +242,13 @@ namespace Camera
 		bool                        GetBodyPointsOf(RE::Actor* a_actor, Maths::BodyPoints& a_body);
 		bool                        GetWholeBodyPoints(RE::Actor* a_actor, Maths::BodyPoints& a_body);
 		bool                        GetPartPoints(Maths::BodyPoints& a_part);
-		
-		void                        MoveBaseToFront();
-		void                        MoveBaseBehind();
-		static RE::NiPoint3         BodyMiddle(RE::Actor& a_subject);
-		bool                        IsScrollBlocked() override;
-		void                        RotateSubject(float a_amount) override;
-		void                        ResetSubject() override;
+
+		void                MoveBaseToFront();
+		void                MoveBaseBehind();
+		static RE::NiPoint3 BodyMiddle(RE::Actor& a_subject);
+		bool                IsScrollBlocked() override;
+		void                RotateSubject(float a_amount) override;
+		void                ResetSubject() override;
 
 		Session*             Find(const FUCK::ICameraClient* a_client) const;
 		RE::Actor*           GetSubject() const;
@@ -264,32 +264,32 @@ namespace Camera
 		// keep looking at its target (e.g. a merchant)
 		bool TurnsHeading() const { return _current && _current->turnsHeading; }
 
-		float EvenStep(float a_interval);
-		void RunControls(float a_interval);
-		void LandIfInstant();  // kInstantMoves
-		void UpdateEffects(float a_interval);
-		void UpdateObstructions(float a_interval);  // kHideObstructions
-		void HoldHead();  // kHoldHeadStill
-		void ReleaseHead(Session& a_session);
-		void ApplySubjectPose(float a_interval);  // runs after both the player's animation and the camera update
-		void RestoreSubjectPose(Session& a_session);
-		void ApplyNode(float a_interval = 0.0f);
-		void RevertNode();
-		void RevertNode(Session& a_session);
-		bool StartEaseOut(float a_seconds);  // with no session
-		void ApplyEaseOut(float a_interval);
-		void StopEaseOut();
-		void UpdatePresetHotkeys(bool a_allowed);
-		bool CapturePreset(bool a_withSubject, Preset& a_preset);
-		bool ApplyPreset(const Preset& a_preset);
-		void ApplyOffsets(const OffsetPreset& a_offset);
-		void SetSubjectYaw(float a_yaw);
+		float        EvenStep(float a_interval);
+		void         RunControls(float a_interval);
+		void         LandIfInstant();                       // kInstantMoves
+		void         UpdateEffects(float a_interval);
+		void         UpdateObstructions(float a_interval);  // kHideObstructions
+		void         HoldHead();                            // kHoldHeadStill
+		void         ReleaseHead(Session& a_session);
+		void         ApplySubjectPose(float a_interval);    // runs after both the player's animation and the camera update
+		void         RestoreSubjectPose(Session& a_session);
+		void         ApplyNode(float a_interval = 0.0f);
+		void         RevertNode();
+		void         RevertNode(Session& a_session);
+		bool         StartEaseOut(float a_seconds);         // with no session
+		void         ApplyEaseOut(float a_interval);
+		void         StopEaseOut();
+		void         UpdatePresetHotkeys(bool a_allowed);
+		bool         CapturePreset(bool a_withSubject, Preset& a_preset);
+		bool         ApplyPreset(const Preset& a_preset);
+		void         ApplyOffsets(const OffsetPreset& a_offset);
+		void         SetSubjectYaw(float a_yaw);
 		RE::NiPoint3 HeldTranslate() const;
-		void HoldSubjectYaw();
-		void TurnSubjectBack(float a_interval);  // after a session's handed back
-		void MoveSubject(const SubjectTransform& a_transform);
-		void SetUpStart(const FUCK::CameraSessionOptions& a_options);
-		void RememberCamera();
+		void         HoldSubjectYaw();
+		void         TurnSubjectBack(float a_interval);     // after a session's handed back
+		void         MoveSubject(const SubjectTransform& a_transform);
+		void         SetUpStart(const FUCK::CameraSessionOptions& a_options);
+		void         RememberCamera();
 
 		void EnterBase(Session& a_session);
 		void LeaveBase(Session& a_session);
@@ -313,19 +313,19 @@ namespace Camera
 
 		Config _config;
 
-		std::vector<std::unique_ptr<Session>> _sessions;            // oldest first. The last is current, unless it's waiting to resume
-		Session*                              _current = nullptr;   // the running session, if any
-		std::unique_ptr<Session>              _easeOut;             // easing to the game's camera, with no client
-		RE::CameraState                       _easeOutState{};      // the game camera's state last frame
+		std::vector<std::unique_ptr<Session>> _sessions;           // oldest first. The last is current, unless it's waiting to resume
+		Session*                              _current = nullptr;  // the running session, if any
+		std::unique_ptr<Session>              _easeOut;            // easing to the game's camera, with no client
+		RE::CameraState                       _easeOutState{};     // the game camera's state last frame
 
-		bool  _isUpdating     = false;  // inside the client's OnCameraUpdate(), the only time MoveCamera() works
+		bool  _isUpdating     = false;         // inside the client's OnCameraUpdate(), the only time MoveCamera() works
 		float _updateInterval = 0.0f;
 		float _step           = 1.0f / 60.0f;  // averaged frame time, in seconds (EvenStep)
 
 		// The client's last control state, for the input hook to read between frames
-		bool _inputAllowed  = true;
-		bool _mouseLocked   = false;
-		bool _cameraMoves   = true;
+		bool _inputAllowed = true;
+		bool _mouseLocked  = false;
+		bool _cameraMoves  = true;
 
 		std::vector<std::uint32_t> _heldAtBegin;  // drag buttons already held when the first session began, until released
 

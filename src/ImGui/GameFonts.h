@@ -12,10 +12,10 @@ namespace GameFonts
 
 	struct Font
 	{
-		std::string                name;               // The font's name in its library
-		std::vector<std::uint8_t>  ttf;                // Empty if the font couldn't be found
-		std::vector<ImWchar>       ranges;             // Every character the font has, for ImGui to load
-		float                      widthPerEm = 0.0f;  // How wide a to z is per em, for comparing fonts. 0 if any are missing
+		std::string               name;               // The font's name in its library
+		std::vector<std::uint8_t> ttf;                // Empty if the font couldn't be found
+		std::vector<ImWchar>      ranges;             // Every character the font has, for ImGui to load
+		float                     widthPerEm = 0.0f;  // How wide a to z is per em, for comparing fonts. 0 if any are missing
 	};
 
 	// Gives every game font the built-in typeface's line height, per em. ImGui sizes fonts by that and the game by the em, so without this

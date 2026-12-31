@@ -9,6 +9,7 @@ namespace FUCK::Host
 	// Fails the build if ImGui renumbers a flag
 #define FUCK_ASS_FLAG(a, b) static_assert(static_cast<int>(a) == static_cast<int>(b), #a " no longer matches " #b)
 
+	// clang-format off
 	FUCK_ASS_FLAG(TableBgTarget::kRowBg0, ImGuiTableBgTarget_RowBg0);
 	FUCK_ASS_FLAG(TableBgTarget::kRowBg1, ImGuiTableBgTarget_RowBg1);
 	FUCK_ASS_FLAG(TableBgTarget::kCellBg, ImGuiTableBgTarget_CellBg);
@@ -84,6 +85,7 @@ namespace FUCK::Host
 	FUCK_ASS_FLAG(ColorEditFlags::kPickerHueWheel,   ImGuiColorEditFlags_PickerHueWheel);
 	FUCK_ASS_FLAG(ColorEditFlags::kInputRGB,         ImGuiColorEditFlags_InputRGB);
 	FUCK_ASS_FLAG(ColorEditFlags::kInputHSV,         ImGuiColorEditFlags_InputHSV);
+	// clang-format on
 
 #undef FUCK_ASS_FLAG
 }

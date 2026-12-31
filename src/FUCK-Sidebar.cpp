@@ -1,5 +1,5 @@
-#include "FUCK-Man.h"
 #include "FUCK-Sidebar.h"
+#include "FUCK-Man.h"
 
 #include "ImGui/Audio.h"
 #include "ImGui/IconsFonts.h"
@@ -411,7 +411,7 @@ void FUCKMan::SetEntryOrder(const Sidebar::Entry& a_entry, int a_order)
 {
 	if (a_entry.tool) {
 		// Don't rebuild the layout here, as it may be out of date partway through a move
-		auto key = _layout.keys.find(a_entry.tool);
+		auto key                                                                                                                                   = _layout.keys.find(a_entry.tool);
 		_toolOverrides[key != _layout.keys.end() ? key->second : std::format("{}|{}", a_entry.tool->PluginName(), a_entry.tool->Name())].sortOrder = a_order;
 	} else {
 		_groupOverrides[a_entry.group].sortOrder = a_order;
@@ -604,8 +604,8 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 	// collect every one that leads here. Groups made by hand don't have any
 	std::vector<std::string> sources;
 	auto                     addSource = [&](const std::string& a_source) {
-        if (!a_source.empty() && ApplyGroupMoves(a_source) == a_path && std::find(sources.begin(), sources.end(), a_source) == sources.end())
-            sources.push_back(a_source);
+		if (!a_source.empty() && ApplyGroupMoves(a_source) == a_path && std::find(sources.begin(), sources.end(), a_source) == sources.end())
+			sources.push_back(a_source);
 	};
 	for (const auto& [t, key] : layout.keys) {
 		for (const auto& level : Sidebar::GetGroupPrefixes(Sidebar::NormaliseGroupPath(t->Group() ? t->Group() : "")))
@@ -1308,7 +1308,8 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 				const bool hovered = ImGui::IsItemHovered();
 				const bool held    = ImGui::IsItemActive();
 				if (isSelected || hovered) {
-					const ImGuiCol col = held ? ImGuiCol_HeaderActive : hovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header;
+					const ImGuiCol col = held ? ImGuiCol_HeaderActive : hovered ? ImGuiCol_HeaderHovered :
+					                                                              ImGuiCol_Header;
 					ImGui::AddRectFilledInWindow(ImGui::GetWindowDrawList(), ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()), ImGui::GetColorU32(col));
 				}
 			}

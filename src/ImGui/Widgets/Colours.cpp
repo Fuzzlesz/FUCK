@@ -11,11 +11,11 @@ namespace ImGui
 		ColourPopupStyle() : _pushed(UseInvertedCorners())
 		{
 			if (_pushed) {
-				const auto& style = GetStyle();
-				const ImVec2 padding = style.WindowPadding;
-				const float fallbackRounding = std::max(2.0f, GetFrameRounding());
-				const float popupRounding = style.PopupRounding > 0.0f ? style.PopupRounding : fallbackRounding;
-				const float tooltipRounding = style.WindowRounding > 0.0f ? style.WindowRounding : fallbackRounding;
+				const auto&  style            = GetStyle();
+				const ImVec2 padding          = style.WindowPadding;
+				const float  fallbackRounding = std::max(2.0f, GetFrameRounding());
+				const float  popupRounding    = style.PopupRounding > 0.0f ? style.PopupRounding : fallbackRounding;
+				const float  tooltipRounding  = style.WindowRounding > 0.0f ? style.WindowRounding : fallbackRounding;
 
 				// A rounded corner needs about 30% of its radius as padding to clear its diagonal
 				const float inset = std::ceil(std::max(popupRounding, tooltipRounding) * 0.3f) +
@@ -31,7 +31,7 @@ namespace ImGui
 				PopStyleVar(3);
 		}
 
-		ColourPopupStyle(const ColourPopupStyle&) = delete;
+		ColourPopupStyle(const ColourPopupStyle&)            = delete;
 		ColourPopupStyle& operator=(const ColourPopupStyle&) = delete;
 
 	private:
@@ -59,7 +59,7 @@ namespace ImGui
 	bool ColorEdit3Styled(const char* label, float col[3], int flags)
 	{
 		const ColourPopupStyle popupStyle;
-		auto drawEdit = [&](const char* id) {
+		auto                   drawEdit = [&](const char* id) {
 			return ColorEdit3(id, col, flags | ImGuiColorEditFlags_NoLabel);
 		};
 		bool hasSwatch = !(flags & ImGuiColorEditFlags_NoSmallPreview);
@@ -72,7 +72,7 @@ namespace ImGui
 	bool ColorEdit4Styled(const char* label, float col[4], int flags)
 	{
 		const ColourPopupStyle popupStyle;
-		auto drawEdit = [&](const char* id) {
+		auto                   drawEdit = [&](const char* id) {
 			return ColorEdit4(id, col, WithAlphaBar(flags) | ImGuiColorEditFlags_NoLabel);
 		};
 		bool hasSwatch = !(flags & ImGuiColorEditFlags_NoSmallPreview);
@@ -85,8 +85,8 @@ namespace ImGui
 	bool ColorButtonStyled(const char* desc_id, const ImVec4& col, int flags, const ImVec2& size, bool selected)
 	{
 		const ColourPopupStyle popupStyle;
-		float borderSize   = GetUserStyleVar(USER_STYLE::kButtonBorderSize);
-		bool  customBorder = borderSize > 0.0f && !(flags & ImGuiColorEditFlags_NoBorder);
+		float                  borderSize   = GetUserStyleVar(USER_STYLE::kButtonBorderSize);
+		bool                   customBorder = borderSize > 0.0f && !(flags & ImGuiColorEditFlags_NoBorder);
 
 		// Our border also shows focus, so hide ImGui's border and nav cursor
 		if (customBorder) {
@@ -121,7 +121,7 @@ namespace ImGui
 	bool ColorPicker3Styled(const char* label, float col[3], int flags)
 	{
 		const ColourPopupStyle popupStyle;
-		bool res = ColorPicker3(label, col, static_cast<ImGuiColorEditFlags>(flags));
+		bool                   res = ColorPicker3(label, col, static_cast<ImGuiColorEditFlags>(flags));
 		PlayGrabReleaseAudio();
 		return res;
 	}
@@ -129,7 +129,7 @@ namespace ImGui
 	bool ColorPicker4Styled(const char* label, float col[4], int flags, const float* ref_col)
 	{
 		const ColourPopupStyle popupStyle;
-		bool res = ColorPicker4(label, col, WithAlphaBar(flags), ref_col);
+		bool                   res = ColorPicker4(label, col, WithAlphaBar(flags), ref_col);
 		PlayGrabReleaseAudio();
 		return res;
 	}

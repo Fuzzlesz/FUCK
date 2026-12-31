@@ -420,7 +420,7 @@ namespace Hooks::Journal
 
 	static void KeepEntryAfterOtherTabs(RE::GFxMovieView* a_movieView, RE::GFxValue& a_listObj, RE::GFxValue& a_entryList)
 	{
-		const std::int32_t ours = FindEntry(a_entryList, InjectedName());
+		const std::int32_t  ours = FindEntry(a_entryList, InjectedName());
 		const std::uint32_t size = a_entryList.GetArraySize();
 		if (ours < 0 || size - 1 <= kGameSettingsTabs)
 			return;
@@ -657,7 +657,7 @@ namespace Hooks::Journal
 			if (a_message.type == RE::UI_MESSAGE_TYPE::kHide) {
 				s_fuckButtonInjected = false;
 				ResetCompat();
-				s_journalMenuOpen    = false;
+				s_journalMenuOpen = false;
 				return func(a_this, a_message);
 			}
 

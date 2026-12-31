@@ -109,10 +109,10 @@ static void WriteJsonIfChanged(const T& a_data, const std::string& a_path)
 // Scaled for the screen, and widened for fonts wider than the built-in one
 void FUCKMan::ApplyDefaultWindow()
 {
-	const float scale = ImGui::Renderer::GetResolutionScale();
-	const float widen = MANAGER(IconFont)->GetTextWidthScale();
-	_cfg.windowPos    = { _def.windowPos.x * scale, _def.windowPos.y * scale };
-	_cfg.windowSize   = { _def.windowSize.x * scale * widen, _def.windowSize.y * scale };
+	const float scale  = ImGui::Renderer::GetResolutionScale();
+	const float widen  = MANAGER(IconFont)->GetTextWidthScale();
+	_cfg.windowPos     = { _def.windowPos.x * scale, _def.windowPos.y * scale };
+	_cfg.windowSize    = { _def.windowSize.x * scale * widen, _def.windowSize.y * scale };
 	_windowIsDefault   = true;
 	_defaultWidthScale = widen;
 }

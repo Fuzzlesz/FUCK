@@ -29,7 +29,7 @@ namespace ImGui
 
 	bool Texture::LoadWith(const ImageOptions& a_options)
 	{
-		std::error_code ec;
+		std::error_code             ec;
 		const std::filesystem::path cache{ a_options.cachePath };
 
 		// Cached copies are already scaled. If one won't load, delete it and make it again
@@ -81,7 +81,7 @@ namespace ImGui
 
 		const auto            flags = DirectX::DDS_FLAGS_FORCE_RGB | DirectX::DDS_FLAGS_EXPAND_LUMINANCE;
 		DirectX::ScratchImage loaded;
-		HRESULT               read  = DirectX::LoadFromDDSMemory(data.data(), data.size(), flags, nullptr, loaded);
+		HRESULT               read = DirectX::LoadFromDDSMemory(data.data(), data.size(), flags, nullptr, loaded);
 		if (FAILED(read)) {
 			// It may claim more mips than it has (the game doesn't mind), so only read the first
 			const std::uint32_t one = 1;
@@ -228,7 +228,7 @@ namespace ImGui
 			return false;
 		}
 
-		const auto& meta = image->GetMetadata();
+		const auto& meta   = image->GetMetadata();
 		std::size_t width  = 0;
 		std::size_t height = 0;
 
@@ -237,8 +237,8 @@ namespace ImGui
 			auto screenSize = RE::BSGraphics::Renderer::GetScreenSize();
 			if (ImGui::Renderer::IsVRHelperConnected()) {
 				const auto& displaySize = ImGui::GetIO().DisplaySize;
-				screenSize.width         = static_cast<std::uint32_t>(displaySize.x);
-				screenSize.height        = static_cast<std::uint32_t>(displaySize.y);
+				screenSize.width        = static_cast<std::uint32_t>(displaySize.x);
+				screenSize.height       = static_cast<std::uint32_t>(displaySize.y);
 			}
 			if (screenSize.height != meta.height && screenSize.width != meta.width) {
 				width  = screenSize.width;
@@ -257,7 +257,7 @@ namespace ImGui
 
 		if (width > 0 && height > 0) {
 			// Fant for shrinking, as it averages every pixel
-			const auto filter = a_resizeToScreenRes ? DirectX::TEX_FILTER_CUBIC : DirectX::TEX_FILTER_FANT;
+			const auto filter  = a_resizeToScreenRes ? DirectX::TEX_FILTER_CUBIC : DirectX::TEX_FILTER_FANT;
 			auto       resized = std::make_shared<DirectX::ScratchImage>();
 			if (SUCCEEDED(DirectX::Resize(*image->GetImage(0, 0, 0), width, height, filter, *resized))) {
 				image = std::move(resized);
@@ -348,8 +348,8 @@ namespace ImGui
 							_queue.pop_front();
 						}
 
-						auto& texture = *request.texture;
-						const bool loaded = texture.LoadWith(request.options);
+						auto&      texture = *request.texture;
+						const bool loaded  = texture.LoadWith(request.options);
 						texture.state.store(loaded ? Texture::State::kReady : Texture::State::kFailed);
 					}
 
@@ -525,8 +525,8 @@ namespace ImGui
 				// Reading back right away waits on the GPU, which is fine for the odd capture
 				auto                     pixels = std::make_shared<DirectX::ScratchImage>();
 				D3D11_MAPPED_SUBRESOURCE mapped{};
-				bool                     ok     = SUCCEEDED(pixels->Initialize2D(format, stagingDesc.Width, stagingDesc.Height, 1, 1)) &&
-				                                  SUCCEEDED(a_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped));
+				bool                     ok = SUCCEEDED(pixels->Initialize2D(format, stagingDesc.Width, stagingDesc.Height, 1, 1)) &&
+				                              SUCCEEDED(a_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped));
 				if (ok) {
 					const auto* image = pixels->GetImage(0, 0, 0);
 					const auto  bytes = std::min<std::size_t>(image->rowPitch, mapped.RowPitch);

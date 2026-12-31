@@ -105,7 +105,7 @@ namespace ImGui
 		const bool padMenu = !is_leaf && IsItemFocused() && !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) &&
 		                     (GImGui->IO.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) &&
 		                     !IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) && IsKeyPressed(ImGuiKey_GamepadFaceLeft, false);
-		bool h, held;
+		bool       h, held;
 		if (ButtonBehavior(bb, id, &h, &held) && !padMenu) {
 			if (!is_leaf) {
 				is_open = !is_open;
@@ -183,7 +183,7 @@ namespace ImGui
 		float padY        = 3.0f * scale;
 		float frameHeight = CalcTextSize(label).y + padY * 2.0f;
 
-		ImVec2 pos = window->DC.CursorPos;
+		ImVec2 pos   = window->DC.CursorPos;
 		float  width = GetContentRegionAvail().x;
 		if (a_trailingWidth > 0.0f)
 			width = std::max(0.0f, width - a_trailingWidth - GImGui->Style.ItemSpacing.x);

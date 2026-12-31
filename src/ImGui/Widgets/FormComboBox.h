@@ -362,7 +362,7 @@ namespace ImGui
 		void SaveState(const FormComboBoxFiltered<T>& a_formCombo)
 		{
 			modIndex = a_formCombo.index;
-			curMod = a_formCombo.curMod;
+			curMod   = a_formCombo.curMod;
 			for (const auto& [modName, formData] : a_formCombo.modNameForms) {
 				modFormIndices.insert_or_assign(modName, formData.GetIndex());
 			}
@@ -371,7 +371,7 @@ namespace ImGui
 		template <class T>
 		void RestoreState(FormComboBoxFiltered<T>& a_formCombo)
 		{
-			a_formCombo.index = modIndex;
+			a_formCombo.index  = modIndex;
 			a_formCombo.curMod = curMod;
 			for (auto& [modName, formData] : a_formCombo.modNameForms) {
 				if (const auto it = modFormIndices.find(modName); it != modFormIndices.end()) {

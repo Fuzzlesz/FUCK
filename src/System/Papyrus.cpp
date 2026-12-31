@@ -37,10 +37,12 @@ namespace Papyrus
 
 	bool Register(RE::BSScript::IVirtualMachine* a_vm)
 	{
+		// clang-format off
 		a_vm->RegisterFunction("ToggleMenu", ScriptName, ToggleMenu);
-		a_vm->RegisterFunction("OpenMenu", ScriptName, OpenMenu);
-		a_vm->RegisterFunction("CloseMenu", ScriptName, CloseMenu);
+		a_vm->RegisterFunction("OpenMenu",   ScriptName, OpenMenu);
+		a_vm->RegisterFunction("CloseMenu",  ScriptName, CloseMenu);
 		a_vm->RegisterFunction("IsMenuOpen", ScriptName, IsMenuOpen);
+		// clang-format on
 
 		logger::info("Registered Papyrus Bindings for {}", ScriptName);
 		return true;
