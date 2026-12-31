@@ -43,7 +43,7 @@ namespace Freeze
 
 	void Manager::OnFrame()
 	{
-		// Actors that have unloaded are dropped, as there's nothing left to hold
+		// Drop actors that have unloaded
 		erase_if(_frozen, [](const auto& a_entry) {
 			const auto actor = a_entry.second.actor.get();
 			if (!actor)
@@ -64,7 +64,7 @@ namespace Freeze
 		_frozen.clear();
 	}
 
-	// Stops the animation graph and AI and keeps the actor from being pushed, which holds them whether or not the game is paused
+	// Stops the animation graph and AI, and keeps the actor from being pushed, whether or not the game's paused
 	void Manager::Apply(RE::Actor* a_actor, bool a_frozen)
 	{
 		auto& runtime = a_actor->GetActorRuntimeData();
@@ -98,14 +98,14 @@ namespace Freeze
 
 		a_actor->EnableAI(true);
 
-		// Zero timers so blinking and glancing pick up again straight away
+		// Zero the timers so blinking and glancing resume right away
 		if (const auto animData = a_actor->GetFaceGenAnimationData()) {
 			animData->eyesOffsetTimer   = 0.0f;
 			animData->eyesBlinkingTimer = 0.0f;
 		}
 	}
 
-	// Eyes open and looking ahead, with the blink and glance timers held off
+	// Keeps their eyes open and looking ahead, and holds off the blink and glance timers
 	void Manager::HoldEyes(RE::Actor* a_actor)
 	{
 		const auto animData = a_actor->GetFaceGenAnimationData();

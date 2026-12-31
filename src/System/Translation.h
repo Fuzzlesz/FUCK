@@ -12,7 +12,7 @@ namespace Translation
 		// Loads the main "FUCK" translations
 		void BuildTranslationMap();
 
-		// Generic loader for plugins (e.g. "FUCK-HUD")
+		// For plugins (e.g. "FUCK-HUD")
 		void LoadCustomTranslation(std::string_view a_name);
 
 		const char* GetTranslation(const char* a_key)

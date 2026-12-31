@@ -4,8 +4,7 @@ namespace ImGui
 {
 	using namespace WidgetsDetail;
 
-	// Use native outward rounding for colour popups and tooltips. Pad their rectangular previews
-	// clear of the curved border when the rest of the theme uses inverted corners.
+	// Colour popups and tooltips always use ImGui's outward rounding, with extra padding so their square previews clear the curve
 	class ColourPopupStyle
 	{
 	public:
@@ -18,7 +17,7 @@ namespace ImGui
 				const float popupRounding = style.PopupRounding > 0.0f ? style.PopupRounding : fallbackRounding;
 				const float tooltipRounding = style.WindowRounding > 0.0f ? style.WindowRounding : fallbackRounding;
 
-				// At the diagonal, a rounded corner needs about 30% of its radius in padding on both axes.
+				// A rounded corner needs about 30% of its radius as padding to clear its diagonal
 				const float inset = std::ceil(std::max(popupRounding, tooltipRounding) * 0.3f) +
 				                    std::ceil(style.PopupBorderSize) + 1.0f;
 				PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::max(padding.x, inset), std::max(padding.y, inset)));
@@ -48,7 +47,7 @@ namespace ImGui
 			PlayAudio(Audio::kPrevNext);
 	}
 
-	// Enforce the alpha bar unless the caller explicitly opted out with kNoAlpha.
+	// Always show the alpha bar, unless kNoAlpha is set
 	static ImGuiColorEditFlags WithAlphaBar(int flags)
 	{
 		auto f = static_cast<ImGuiColorEditFlags>(flags);
@@ -89,13 +88,13 @@ namespace ImGui
 		float borderSize   = GetUserStyleVar(USER_STYLE::kButtonBorderSize);
 		bool  customBorder = borderSize > 0.0f && !(flags & ImGuiColorEditFlags_NoBorder);
 
-		// Custom border doubles as the focus indicator, so suppress the native border and nav cursor
+		// Our border also shows focus, so hide ImGui's border and nav cursor
 		if (customBorder) {
 			flags |= ImGuiColorEditFlags_NoBorder;
 			PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
 		}
 
-		// Snap to whole pixels, as DrawWidgetBorder floors its rect and the fill would otherwise peek out
+		// Snap to whole pixels like DrawWidgetBorder does, or the fill would peek out
 		ImVec2 snapped = size;
 		if (customBorder) {
 			const float frameH = GetFrameHeight();

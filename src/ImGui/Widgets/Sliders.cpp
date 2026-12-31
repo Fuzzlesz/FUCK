@@ -10,9 +10,8 @@ namespace ImGui
 		int g_gamepadTweakFastDisabled = 0;
 		int g_gamepadTweakSlowDisabled = 0;
 
-		// Masks ImGui's gamepad tweak modifiers (RB = x10 "fast", LB = x0.1 "slow") for the
-		// lifetime of the scope, but only while a plugin has pushed them disabled.
-		// Wrap only the behaviour update of a slider/drag so nothing else sees the masked state.
+		// Masks ImGui's gamepad tweak modifiers (RB = x10 "fast", LB = x0.1 "slow") while a plugin has disabled them.
+		// Only wrap a slider/drag's behaviour update, so nothing else is affected
 		struct ScopedGamepadTweakMask
 		{
 			ScopedGamepadTweakMask()
@@ -56,7 +55,7 @@ namespace ImGui
 			SavedKey _slow;
 		};
 
-		// Adds to a value of any of the drag's types, kept in its range (a range of 0 to 0 is none)
+		// Adds to a value of any drag type, kept in its range (0 to 0 is no range)
 		bool AddClamped(ImGuiDataType type, void* data, const void* min, const void* max, float delta)
 		{
 			auto add = [&](auto* v) {
@@ -85,10 +84,10 @@ namespace ImGui
 			}
 		}
 
-		// Helper function for adjusting hovered sliders with WASD
+		// Adjusts hovered sliders with WASD
 		bool ApplyWASDNudge(ImGuiID id, ImGuiDataType type, void* data, const void* min, const void* max, float speed)
 		{
-			// Hovered sliders own these keys before the menu can turn them into arrow presses.
+			// Hovered sliders take these keys before the menu can turn them into arrow presses
 			constexpr ImGuiKey keys[]{ ImGuiKey_W, ImGuiKey_A, ImGuiKey_S, ImGuiKey_D };
 			for (const ImGuiKey key : keys)
 				SetKeyOwner(key, id);
@@ -132,7 +131,7 @@ namespace ImGui
 		bool h                    = ItemHoverable(bb, id, g.LastItemData.ItemFlags);
 		bool temp_input_is_active = temp_input_allowed && TempInputIsActive(id);
 
-		// The stepper's arrows at either end. Clicking one steps the value, held to repeat, and the rest of the box drags it
+		// The arrows at either end. Clicking steps the value, holding repeats, and the rest of the box drags it
 		const auto   arrow     = MANAGER(IconFont)->GetStepperRight();
 		const float  scale     = GetDynamicWidgetScale();
 		const float  aspect    = arrow && arrow->imageSize.y > 0.0f ? arrow->imageSize.x / arrow->imageSize.y : 1.0f;
@@ -279,12 +278,12 @@ namespace ImGui
 
 		bool active = (g.ActiveId == id);
 
-		// Calculate exact integer center for the row to guarantee pixel alignment
+		// Find the row's centre in whole pixels
 		float centerY = std::floor(bb.Min.y + (bb.GetHeight() * 0.5f));
 
 		ImRect track = bb;
 
-		// Force track height to an even number so it splits around centerY
+		// Keep the track height even so it splits around centerY
 		float trackH = std::floor(bb.GetHeight() * 0.50f);
 		if (static_cast<int>(trackH) % 2 != 0)
 			trackH -= 1.0f;
@@ -292,7 +291,7 @@ namespace ImGui
 		track.Min.y = centerY - (trackH * 0.5f);
 		track.Max.y = track.Min.y + trackH;
 
-		// Rounded like a full frame, scaled to the rail's height, so its corners match the other widgets' in either style
+		// Rounded like a full frame, but scaled to the track's height, so it matches other widgets
 		const float trackRounding = GetFrameRounding() * (trackH / bb.GetHeight());
 		AddThemedRectFilled(window->DrawList, track, GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), trackRounding);
 		DrawWidgetBorder(window->DrawList, track, IsWidgetFocused(id) || active || h, trackRounding);
@@ -304,7 +303,7 @@ namespace ImGui
 			float centerX = std::floor(grab.Min.x + (grab.Max.x - grab.Min.x) * 0.5f);
 			centerX       = ImClamp(centerX, bb.Min.x + knobWidth * 0.5f, bb.Max.x - knobWidth * 0.5f);
 
-			// Force knob height to an even number
+			// Keep the knob height even too
 			float knobH = std::floor(bb.GetHeight() * 0.70f);
 			if (static_cast<int>(knobH) % 2 != 0)
 				knobH -= 1.0f;
@@ -392,12 +391,12 @@ namespace ImGui
 
 		bool active = (g.ActiveId == id);
 
-		// Calculate exact integer center for the column to guarantee pixel alignment
+		// Find the column's centre in whole pixels
 		float centerX = std::floor(bb.Min.x + (bb.GetWidth() * 0.5f));
 
 		ImRect track = bb;
 
-		// Force track width to an even number so it splits around centerX
+		// Keep the track width even so it splits around centerX
 		float trackW = std::floor(bb.GetWidth() * 0.50f);
 		if (static_cast<int>(trackW) % 2 != 0)
 			trackW -= 1.0f;
@@ -405,7 +404,7 @@ namespace ImGui
 		track.Min.x = centerX - (trackW * 0.5f);
 		track.Max.x = track.Min.x + trackW;
 
-		// Rounded like a full frame, scaled to the rail's width, so its corners match the other widgets' in either style
+		// Rounded like a full frame, but scaled to the track's width, so it matches other widgets
 		const float trackRounding = GetFrameRounding() * (trackW / bb.GetWidth());
 		AddThemedRectFilled(window->DrawList, track, GetColorU32(active ? ImGuiCol_FrameBgActive : h ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), trackRounding);
 		DrawWidgetBorder(window->DrawList, track, IsWidgetFocused(id) || active || h, trackRounding);
@@ -417,7 +416,7 @@ namespace ImGui
 			float centerY = std::floor(grab.Min.y + (grab.Max.y - grab.Min.y) * 0.5f);
 			centerY       = ImClamp(centerY, bb.Min.y + knobHeight * 0.5f, bb.Max.y - knobHeight * 0.5f);
 
-			// Force knob width to an even number
+			// Keep the knob width even too
 			float knobW = std::floor(bb.GetWidth() * 0.70f);
 			if (static_cast<int>(knobW) % 2 != 0)
 				knobW -= 1.0f;
@@ -446,7 +445,7 @@ namespace ImGui
 		ImGuiID      id     = window->GetID(label);
 		float        scale  = GetDynamicWidgetScale();
 
-		// As tall as the styled input boxes, sliders and drags, which pad 7px above and below, so it lines up with them on a row
+		// Same height as our input boxes, sliders, and drags, which pad 7px above and below
 		ImRect widgetBounds(window->DC.CursorPos, window->DC.CursorPos + ImVec2(CalcItemWidth(), GetFontSize() + 7.0f * scale * 2.0f));
 		ItemSize(widgetBounds);
 
@@ -455,7 +454,7 @@ namespace ImGui
 
 		auto arrowIcon = MANAGER(IconFont)->GetStepperRight();
 
-		// Extract ratio (steppers always point left/right, so height is height)
+		// Steppers always point left/right, so height is height
 		float targetH = 30.0f * scale;
 		float aspect  = (arrowIcon && arrowIcon->imageSize.y > 0.0f) ? (arrowIcon->imageSize.x / arrowIcon->imageSize.y) : 1.0f;
 		float targetW = targetH * aspect;
@@ -468,8 +467,7 @@ namespace ImGui
 		bool hoveredLeft = false, hoveredRight = false, hoveredCenter = false;
 		bool clickedLeft = false, clickedRight = false;
 
-		// If mouse is actively over the widget, just check the X coordinate to split the hitboxes
-		// This lets a single ImGui item act as a complex 3-part interactable area (Left | Center | Right)
+		// Use the mouse's X to split a single ImGui item into three hitboxes (Left | Center | Right)
 		if (isHovered && MANAGER(Input)->CanNavigateWithMouse()) {
 			float mouseX = GetIO().MousePos.x;
 
@@ -583,10 +581,10 @@ namespace ImGui
 			return false;
 
 		float scale = GetDynamicWidgetScale();
-		float padX  = 8.0f * scale;  // Matches OutlineButton's internal padX
-		float padY  = 7.0f * scale;  // Matches OutlineButton's internal padY
+		float padX  = 8.0f * scale;  // Matches OutlineButton's
+		float padY  = 7.0f * scale;  // Matches OutlineButton's
 
-		// Text after "##" isn't drawn, so isn't measured
+		// Text after "##" isn't drawn, so don't measure it
 		auto buttonWidth = [&](const char* a_label) {
 			return a_label ? CalcTextSize(a_label, nullptr, true).x + (padX * 2.0f) : 0.0f;
 		};
@@ -595,7 +593,7 @@ namespace ImGui
 		float botWidth  = buttonWidth(bottom_label);
 		float btnHeight = std::max(GetFrameHeight(), GetFontSize() + (padY * 2.0f));
 
-		// The column is as wide as its largest element
+		// As wide as the largest element
 		float colWidth = std::max({ slider_size.x, topWidth, botWidth });
 
 		BeginGroup();
@@ -611,7 +609,7 @@ namespace ImGui
 			slider_changed = VSliderFloatStyled("##vslider", slider_size, v, v_min, v_max, format);
 		};
 
-		// A button without a label still keeps its space, so sliders of the same size line up in a row
+		// Buttons without a label still take up space, so sliders of the same size line up
 		auto DrawBtn = [&](const char* a_label, float a_width, const char* a_id) {
 			if (!a_label) {
 				Dummy(ImVec2(colWidth, btnHeight));
@@ -649,21 +647,21 @@ namespace ImGui
 
 	void Stepper(const char* label, const char* text, bool* outLeft, bool* outRight)
 	{
-		// Its label on the same middle as the taller stepper, as the styled input boxes do theirs
+		// Line the label up with the taller stepper, like our input boxes do
 		PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(GetStyle().FramePadding.x, 7.0f * GetDynamicWidgetScale()));
 		LeftLabel(label);
 		PopStyleVar();
 		auto [hovered, left, right] = CenteredTextWithArrows(label, text);
 		ImGuiContext& g = *GImGui;
 		if (!(g.CurrentItemFlags & ImGuiItemFlags_Disabled) && !g.IO.WantTextInput) {
-			// A horizontal move from this stepper edits its value. Let ImGui take the other directions and Tab.
+			// Moving left or right from here changes the value. ImGui handles the other directions and Tab
 			if (IsItemFocused() && g.NavWindow == GetCurrentWindow() && g.NavMoveSubmitted &&
 			    (g.NavMoveDir == ImGuiDir_Left || g.NavMoveDir == ImGuiDir_Right)) {
 				left  |= g.NavMoveDir == ImGuiDir_Left;
 				right |= g.NavMoveDir == ImGuiDir_Right;
 				NavMoveRequestCancel();
 			} else if (hovered && !g.NavMoveSubmitted) {
-				// Direct tweaks still work where WASD isn't mapped to navigation, and in cursor mode
+				// For cursor mode, and wherever WASD isn't mapped to navigation
 				left  |= IsKeyPressed(ImGuiKey_A, false) || IsKeyPressed(ImGuiKey_GamepadDpadLeft, false);
 				right |= IsKeyPressed(ImGuiKey_D, false) || IsKeyPressed(ImGuiKey_GamepadDpadRight, false);
 			}

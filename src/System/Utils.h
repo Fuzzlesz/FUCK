@@ -56,7 +56,6 @@ namespace Utils
 		}
 
 		std::sort(files.begin(), files.end());
-		// Erase potential duplicates
 		files.erase(std::unique(files.begin(), files.end()), files.end());
 
 		return files;

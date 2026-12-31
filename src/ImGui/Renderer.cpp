@@ -21,17 +21,12 @@ namespace ImGui::Renderer
 {
 	namespace
 	{
-		// VR overlay-helper clients. In SkyrimVR with the helper installed,
-		// FUCK's content is mirrored into one of two flat in-scene panels:
-		//  - g_vrHelper: exclusive focus for the main menu and regular
-		//    windows — the helper swallows all wand/controller input while
-		//    it's shown, and the panel is only composited while focused.
-		//  - g_vrHelperHud: an always-on HUD-mode layer for kPassInputToGame
-		//    windows — never focused, never swallows input, coexists with
-		//    whatever else is happening (matches how a HUD element behaves
-		//    on flat screen, and matches consumers like KillFeed that
-		//    register their own VR presence this way today).
-		// Without the helper both stay unconnected and the normal draw runs.
+		// VR overlay-helper clients. In SkyrimVR with the helper installed, FUCK draws to two flat in-scene panels:
+		//  - g_vrHelper: exclusive focus, for the main menu and regular windows. The helper takes all wand/controller
+		//    input while it's shown, and only shows it while it's focused.
+		//  - g_vrHelperHud: an always-on HUD layer for kPassInputToGame windows. Never focused, and never takes input,
+		//    the same as a HUD element on flat.
+		// Without the helper both stay unconnected and everything draws as normal.
 		ImGuiVRHelperPluginAPI::Client g_vrHelper;
 		ImGuiVRHelperPluginAPI::Client g_vrHelperHud;
 	}
@@ -48,9 +43,7 @@ namespace ImGui::Renderer
 			logger::info("ImGuiVRHelper not present; menu stays on the flat draw");
 		}
 
-		// Loads FUCK's own fonts/icons/style into RenderHud's private context,
-		// same as CreateD3DAndSwapChain does for the main one, so passthrough
-		// windows look the same on either panel.
+		// Loads the same fonts, icons, and style into RenderHud's private context, so windows look the same on either panel
 		g_vrHelperHud.SetHudStyleCallback([]() {
 			MANAGER(IconFont)->LoadIcons();
 			MANAGER(IconFont)->ReloadFonts();
@@ -68,11 +61,8 @@ namespace ImGui::Renderer
 
 	float GetResolutionScale()
 	{
-		// The helper's panel is a fixed logical canvas (io.DisplaySize, set by
-		// ApplyPanelDisplaySize), unrelated to the HMD's native per-eye render
-		// resolution — scaling off GetScreenSize() here inflated every UI metric,
-		// pushing edge chrome (e.g. the close button) outside the panel's
-		// interactive bounds.
+		// The helper's panel has a fixed size (set by ApplyPanelDisplaySize), unrelated to the HMD's resolution. Scaling by
+		// GetScreenSize() here made everything too big and pushed edge chrome (e.g. the close button) off the panel
 		if (g_vrHelper.IsConnected()) {
 			return 1.0f;
 		}
@@ -103,8 +93,7 @@ namespace ImGui::Renderer
 		}
 	}
 
-	// Draws kPassInputToGame windows to the always-on VR HUD panel; a no-op
-	// off VR (flat draws them as part of the normal Draw() pass instead).
+	// Draws kPassInputToGame windows to the always-on VR HUD panel. Does nothing on flat, where Draw() handles them
 	void DrawHud();
 	
 	void Draw()
@@ -127,12 +116,8 @@ namespace ImGui::Renderer
 
 		const auto manager = FUCKMan::GetSingleton();
 
-		// Reconcile menu-open state with the helper (its open/cycle combos can
-		// open or close us) and pump the wand into ImGui before NewFrame consumes
-		// the input. Update() also pumps the VR keyboard as of client SDK 1.6+.
-		// Only the main menu / non-passthrough windows go through this
-		// exclusive-focus client now — kPassInputToGame windows always render
-		// on the independent HUD-mode pass below instead, VR or not.
+		// Sync the menu's open state with the helper, as its own combos can open or close us, and pass the wand to ImGui before NewFrame.
+		// Update() also handles the VR keyboard as of client SDK 1.6+. Not for kPassInputToGame windows, as those use the HUD pass below
 		if (g_vrHelper.IsConnected()) {
 			bool menuOpen = manager->ShouldRenderExclusive();
 			g_vrHelper.Update(menuOpen);
@@ -143,10 +128,7 @@ namespace ImGui::Renderer
 
 		ImGui_ImplDX11_NewFrame();
 		SKSE::ImGui_ImplSkyrim_NewFrame();
-		// When presenting to the helper's VR panel, the canvas must equal the
-		// panel's exact pixel size (see ApplyPanelDisplaySize's doc comment for
-		// why 1:1, not just aspect-matched). Re-query each frame; the panel can
-		// be resized.
+		// The canvas has to match the VR panel's exact pixel size (see ApplyPanelDisplaySize). Checked each frame, as the panel can be resized
 		if (g_vrHelper.IsConnected()) {
 			g_vrHelper.ApplyPanelDisplaySize();
 		}
@@ -155,8 +137,7 @@ namespace ImGui::Renderer
 			// disable windowing
 			GImGui->NavWindowingTarget = nullptr;
 
-			// The d-pad moves within the focused window and there's no windowing to pick another, so once that window's gone (closed, or
-			// nav cleared) the pad's focus goes to the top window still drawn
+			// The d-pad only moves within the focused window, so if that closes, focus the top one that's left
 			if ((GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) && MANAGER(Input)->IsInputGamepad()) {
 				ImGuiContext& g = *GImGui;
 				if (!g.NavWindow || !g.NavWindow->WasActive) {
@@ -175,11 +156,9 @@ namespace ImGui::Renderer
 			MANAGER(Freeze)->OnFrame();
 			Physics::OnFrame();
 
-			// Sync text input state with the game
 			UpdateTextInputState();
 
-			// Flat screen has no panel split — draw everything together
-			// (kPassInputToGame windows included), same as always.
+			// Flat only has the one pass, so kPassInputToGame windows are drawn here too
 			if (!g_vrHelper.IsConnected() ? manager->ShouldRender() : manager->ShouldRenderExclusive()) {
 				manager->Draw(false);
 			}
@@ -187,9 +166,7 @@ namespace ImGui::Renderer
 		EndFrame();
 		Render();
 		manager->DrawClosingWindows(GetDrawData());
-		// One output call: helper connected (VR) → render only to its flat panel
-		// (the helper composites it in-scene); helper absent → the normal draw.
-		// Never both, so we don't paint a second, sheared copy onto VR's curved HUD.
+		// With the helper connected, only draw to its panel, never both, or a second sheared copy ends up on VR's curved HUD
 		g_vrHelper.RenderFrame();
 
 		DrawHud();
@@ -211,9 +188,7 @@ namespace ImGui::Renderer
 		auto*      device  = reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder);
 		auto*      context = reinterpret_cast<ID3D11DeviceContext*>(renderer->GetRuntimeData().context);
 
-		// RenderHud owns its own private context + DX11 backend and clears the
-		// panel on its own once nothing is drawn, so it's safe to call every
-		// frame regardless of whether any passthrough window is currently open.
+		// RenderHud has its own context and DX11 backend, and clears the panel when nothing's drawn, so it's safe to call every frame
 		g_vrHelperHud.RenderHud(device, context, ImVec2(1920.0f, 1080.0f), [manager]() {
 			if (manager->ShouldRenderPassthrough()) {
 				manager->Draw(true);
@@ -229,7 +204,6 @@ namespace ImGui::Renderer
 	{
 		static LRESULT thunk(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		{
-			// Handle focus loss
 			if (uMsg == WM_KILLFOCUS) {
 				// Clear ImGui's internal key buffer
 				auto& io = GetIO();
@@ -241,15 +215,13 @@ namespace ImGui::Renderer
 				}
 			}
 
-			// Defensively call the original/next WndProc in the chain
+			// Make sure the next WndProc in the chain is still valid before calling it
 			if (func) {
 				MEMORY_BASIC_INFORMATION mbi;
-				// Query the memory region of the function pointer
 				if (VirtualQuery(reinterpret_cast<LPCVOID>(func), &mbi, sizeof(mbi))) {
-					// Check if the memory is committed and holds executable code
 					if (mbi.State == MEM_COMMIT &&
 						(mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
-						// Safe to call. Use CallWindowProc for proper subclass chaining.
+						// Use CallWindowProc for proper subclass chaining
 						return CallWindowProc(func, hWnd, uMsg, wParam, lParam);
 					}
 				}
@@ -261,15 +233,15 @@ namespace ImGui::Renderer
 				}
 			}
 
-			// If func is null or points to dead memory, fallback to OS default
+			// If func is null or points to dead memory, fall back to the OS default
 			return DefWindowProc(hWnd, uMsg, wParam, lParam);
 		}
 		static inline WNDPROC func;
 	};
 
-	// Every other menu's PostDisplay, hooked per menu class as each first opens. With neither the HUD nor the cursor menu
-	// drawing (a controller in RaceMenu, say), the UI is drawn right after the last menu that drew the frame before, into the
-	// same target the menus use, so Community Shaders converts it along with them in HDR
+	// PostDisplay for every other menu, hooked per class as each one first opens. If neither the HUD nor cursor menu is
+	// drawing (e.g. using a controller in RaceMenu), draw after the last menu that drew last frame. That's the menus' own
+	// target, so Community Shaders converts it for HDR too
 	namespace MenuHooks
 	{
 		struct Hooked
@@ -285,11 +257,11 @@ namespace ImGui::Renderer
 
 		void Thunk(RE::IMenu* a_menu)
 		{
-			// Not while 'tm' hides the menus, which the HUD or Present draw through instead
+			// 'tm' hides the menus, so the HUD or Present draws instead
 			const auto ui    = RE::UI::GetSingleton();
 			const bool shown = ui && ui->IsShowingMenus();
 
-			// The console stays above the UI, so its typing keeps working: drawn just beneath it if nothing lower drew
+			// Keep the console above the UI. If nothing lower drew, draw just beneath it
 			const auto        vtable    = *reinterpret_cast<std::uintptr_t**>(a_menu);
 			static const auto console   = REL::Relocation<std::uintptr_t>{ RE::Console::VTABLE[0] }.address();
 			const bool        isConsole = reinterpret_cast<std::uintptr_t>(vtable) == console;
@@ -314,9 +286,8 @@ namespace ImGui::Renderer
 			}
 		}
 
-		// Hooks PostDisplay once for each open menu's class. A plugin that hooks the same class after us still calls on into Thunk, but
-		// hooking it again would cut that plugin out, as Thunk calls the original it saved first. Skyrim Load Progress hooks MistMenu
-		// like this to hide the load screen, after we've already hooked the mist shown at startup
+		// Hooks PostDisplay once per menu class. Never hook the same class twice, as Thunk calls the original it saved first, which would
+		// cut out any plugin that hooked it after us. Skyrim Load Progress does this with MistMenu, to hide the load screen
 		void Scan()
 		{
 			const auto ui = RE::UI::GetSingleton();
@@ -357,13 +328,13 @@ namespace ImGui::Renderer
 	{
 		MenuHooks::Scan();
 
-		// Fallback rendering pass for frames no menu drew. (e.g. when 'tm' used to hide menus)
+		// Fallback for frames no menu drew (e.g. when 'tm' is used to hide menus)
 		if (!s_renderedThisFrame.exchange(false)) {
 			const auto renderer = RE::BSGraphics::Renderer::GetSingleton();
 			auto       device   = reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder);
 			auto       context  = reinterpret_cast<ID3D11DeviceContext*>(renderer->GetRuntimeData().context);
 
-			// Cache render target view.
+			// Cache render target view
 			if (!g_mainRenderTargetView) {
 				ID3D11Texture2D* pBackBuffer = nullptr;
 				if (SUCCEEDED(pSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<LPVOID*>(&pBackBuffer)))) {
@@ -373,7 +344,7 @@ namespace ImGui::Renderer
 			}
 
 			if (g_mainRenderTargetView) {
-				// Save pipeline state. The viewports too, as ClearState drops them, and an overlay drawn after us at Present can throw without one
+				// Save pipeline state. ClearState drops the viewports too, and overlays drawn after us at Present can throw without one
 				ID3D11RenderTargetView* pOldRTV = nullptr;
 				ID3D11DepthStencilView* pOldDSV = nullptr;
 				context->OMGetRenderTargets(1, &pOldRTV, &pOldDSV);
@@ -381,17 +352,14 @@ namespace ImGui::Renderer
 				UINT           viewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
 				context->RSGetViewports(&viewportCount, viewports);
 
-				// What's still bound at Present is left over from the frame, some of it maybe already freed, and ImGui binds back what it
-				// found once it's drawn. A wrapped device (ENB, ReShade) that still reported a freed buffer had it bound again and crashed
-				// in d3d11 on 'tm'. The frame's done with it, so it's cleared first and ImGui puts back nothing
+				// Clear anything still bound, as ImGui restores what it finds and it may be freed. With ENB or ReShade, that crashed on 'tm'
 				context->ClearState();
 
-				// Bind backbuffer.
 				context->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
 
 				Draw();
 
-				// Restore pipeline state.
+				// Restore pipeline state
 				context->OMSetRenderTargets(1, &pOldRTV, pOldDSV);
 				context->RSSetViewports(viewportCount, viewports);
 				if (pOldRTV) {
@@ -412,7 +380,7 @@ namespace ImGui::Renderer
 
 	HRESULT WINAPI ResizeBuffers_Hook(IDXGISwapChain* pSwapChain, UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT NewFormat, UINT SwapChainFlags)
 	{
-		// Release cached RTV to allow swap chain resizing.
+		// Release cached RTV to allow swap chain resizing
 		if (g_mainRenderTargetView) {
 			g_mainRenderTargetView->Release();
 			g_mainRenderTargetView = nullptr;
@@ -503,7 +471,7 @@ namespace ImGui::Renderer
 	{
 		static void thunk(RE::IMenu* a_menu)
 		{
-			// Only draw ImGui on the HUDMenu if the CursorMenu isn't going to do it for us, which it can't while 'tm' hides the menus
+			// The CursorMenu draws ImGui if it's open, but it can't while 'tm' hides the menus
 			const auto ui = RE::UI::GetSingleton();
 			const bool cursorDraws = ui && ui->IsShowingMenus() && ui->IsMenuOpen(RE::CursorMenu::MENU_NAME);
 			if (ui && !cursorDraws && !s_renderedThisFrame.exchange(true)) {
@@ -521,7 +489,7 @@ namespace ImGui::Renderer
 	{
 		static void thunk(RE::IMenu* a_menu)
 		{
-			// Render beneath the software cursor during menu navigation.
+			// Render beneath the software cursor during menu navigation
 			if (!s_renderedThisFrame.exchange(true)) {
 				Draw();
 			}

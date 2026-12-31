@@ -6,7 +6,7 @@
 
 namespace
 {
-	// A name as a file or folder name, keeping it readable
+	// Makes a name safe for a file or folder
 	std::string ToFileName(std::string_view a_name)
 	{
 		std::string name;
@@ -37,7 +37,7 @@ namespace Camera
 	{
 		Close();
 
-		// Still-camera presets only mean something in their own menu, so they need its name
+		// Still-camera presets are per context, so they need its name
 		if (!a_isFree && a_context.empty())
 			return;
 
@@ -80,7 +80,7 @@ namespace Camera
 		if (!fs::exists(_listFile, ec))
 			return;
 
-		// Unknown keys are skipped, so a file written by a later version still loads
+		// Unknown keys are skipped, so files from later versions still load
 		PresetList  list;
 		std::string buffer;
 		if (auto err = glz::read_file_json<glz::opts{ .error_on_unknown_keys = false }>(list, _listFile, buffer)) {
@@ -109,7 +109,7 @@ namespace Camera
 			if (!entry.is_regular_file(ec) || entry.path().extension() != ".json")
 				continue;
 
-			// Unknown keys are skipped, so a file written by a later version still loads
+			// Unknown keys are skipped, so files from later versions still load
 			Preset      preset;
 			std::string path = entry.path().string();
 			std::string buffer;
@@ -118,7 +118,7 @@ namespace Camera
 				continue;
 			}
 
-			// Only the kind this folder holds, in case a file was moved by hand
+			// In case a file was moved here by hand
 			if (_isFree ? !preset.free : !preset.offset)
 				continue;
 
@@ -192,7 +192,7 @@ namespace Camera
 			stem = "Preset";
 		}
 
-		// Another name can come out the same once made safe, so number it rather than overwrite
+		// Two names can end up the same once made safe, so add a number instead of overwriting
 		std::error_code ec;
 		auto            path = _folder + stem + ".json";
 		for (int i = 2; fs::exists(path, ec) || std::ranges::find(_files, path) != _files.end(); ++i) {
@@ -280,7 +280,7 @@ namespace Camera
 			}
 		}
 
-		// The list file holds them all, so one write covers both changes
+		// The list is a single file, so one write covers both changes
 		it->hotkey = a_hotkey;
 		Write(static_cast<std::size_t>(it - _presets.begin()));
 		return true;

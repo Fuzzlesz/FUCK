@@ -4,7 +4,7 @@ namespace ImGui
 {
 	void PlayAudio(Audio a_action)
 	{
-		// The game's own menu sounds, so a UI sound replacer covers FUCK as it does every other menu
+		// Uses the game's own menu sounds, so UI sound replacers work on FUCK too
 		const char* sound = nullptr;
 		switch (a_action) {
 		case Audio::kOk:       sound = "UIMenuOK";        break;

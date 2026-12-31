@@ -16,17 +16,17 @@ namespace ImGui
 	void        TextWrappedEx(const char* text);
 	void        DrawFormattedText(const char* text);
 
-	// a_text up to a_end, cut to the longest whole-character run that fits a_maxW with "..." after it. a_cut says whether it was cut
+	// Cuts a_text (up to a_end) to fit a_maxW, with "..." at the end. a_cut is whether it was cut
 	std::string FitTextToWidth(const char* a_text, const char* a_end, float a_maxW, bool* a_cut = nullptr);
 	void        Header(const char* label);
 
 	void Spinner(const char* label, float radius, float thickness, const ImVec4& color);
 	void HelpMarker(const char* desc);
 	void SetTooltipEx(const char* fmt);
-	// The next tooltip beside an item the pad's on, rather than under it where it can cover it. Call before BeginTooltip()
+	// Puts the next tooltip beside a gamepad-focused item, so it doesn't cover it. Call before BeginTooltip()
 	void PlaceTooltipBesideItem(const ImRect& a_item);
 
-	// A picture shown large over the text of a tooltip opened this frame, e.g. a hovered card's, so it can be seen properly
+	// Shows a picture large over the text of this frame's tooltip, e.g. a hovered card's
 	void  SetTooltipPicture(ImTextureID a_texture, const ImVec2& a_size);
 	float DrawTooltipPicture();  // its width, or 0 without one
 
@@ -52,15 +52,13 @@ namespace ImGui
 	ImVec2 GetNativeViewportSize();
 	ImVec2 TranslateScaleformToScreen(float stageX, float stageY);
 
-	// The gap above a row, the item spacing's Y, unless it shares a line with the item before or is the window's first
+	// The gap above a row. Skipped on the same line as another item, or at the start of a window
 	void AddRowSpacing();
 
-	// Returns a universal scaling factor derived from the currently active Font Size.
-	// This ensures that all custom widgets, paddings, and graphic elements correctly
-	// respect ImGui::PushFont and FUCK::PushScale multipliers.
+	// Scale factor from the current font size, so custom widgets follow ImGui::PushFont and FUCK::PushScale
 	inline float GetDynamicWidgetScale()
 	{
-		// 30.0f is the FUCK framework's standard unscaled reference font size
+		// 30.0f is FUCK's standard unscaled font size
 		return ImGui::GetFontSize() / 30.0f;
 	}
 }

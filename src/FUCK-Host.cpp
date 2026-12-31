@@ -71,15 +71,13 @@ namespace FUCK::Host
 	}
 	static void PushFont_Impl(ImFont* f, float size)
 	{
-		// Use the combined Resolution + User scale
 		float activeScale = GetGlobalScale_Impl();
 
 		if (size <= 0.0f) {
 			float defaultSize = f ? f->LegacySize : ImGui::GetStyle().FontSizeBase;
 			ImGui::PushFont(f, defaultSize * activeScale);
 		} else {
-			// If the user explicitly defines a size via FUCK::PushFont,
-			// they should use FUCK::UIScale() on their end. Pass it directly.
+			// Sizes passed to FUCK::PushFont should already be scaled with FUCK::UIScale()
 			ImGui::PushFont(f, size);
 		}
 	}
@@ -246,8 +244,7 @@ namespace FUCK::Host
 	static void SetCursorScreenPos_Impl(float x, float y) { ImGui::SetCursorScreenPos({ x, y }); }
 	static void AlignTextToFramePadding_Impl()
 	{
-		// Where a FUCK button beside it puts its label: its padding, scaled by the font, its box centred in the row, and the
-		// theme's nudge for labels. So text beside one sits level with its label and leaves the row the button's height
+		// Matches where a FUCK button puts its label, so text beside one lines up with it and the row keeps the button's height
 		ImGuiWindow* window = ImGui::GetCurrentWindow();
 		if (window->SkipItems)
 			return;
@@ -258,7 +255,7 @@ namespace FUCK::Host
 		const float  boxTop  = std::floor((rowH - (fontH + padY * 2.0f)) * 0.5f);
 		const float  nudge   = std::round(ImGui::Styles::GetSingleton()->user.buttonTextOffset.y * scale);
 		window->DC.CurrLineSize.y         = std::max(window->DC.CurrLineSize.y, rowH);
-		// Kept inside the row, so a theme's nudge down can't make the line taller than the button
+		// Keep it inside the row, so a theme's offset can't make the line taller than the button
 		const float  base    = std::min(boxTop + padY + nudge, rowH - fontH);
 		window->DC.CurrLineTextBaseOffset = std::max(window->DC.CurrLineTextBaseOffset, base);
 	}
@@ -300,7 +297,7 @@ namespace FUCK::Host
 	static void Dummy_Impl(float w, float h) { ImGui::Dummy(ImVec2(w, h)); }
 	static void Spacing_Impl() { ImGui::Spacing(); }
 
-	// Consumers' separators get a little room either side for readability. FUCK's own internal ones don't
+	// Plugins' separators get a little extra room. FUCK's own don't
 	static void SeparatorPadding() { ImGui::Dummy(ImVec2(0.0f, 2.0f * ImGui::GetDynamicWidgetScale())); }
 
 	static void Separator_Impl()
@@ -315,7 +312,7 @@ namespace FUCK::Host
 		ImGui::SeparatorThick();
 		SeparatorPadding();
 	}
-	// Room above to set it apart from what's before. Nothing extra below, as the row under it brings its own gap (AddRowSpacing)
+	// Extra room above to set it apart. The row below brings its own gap (AddRowSpacing)
 	static void SeparatorText_Impl(const char* label)
 	{
 		ImGui::Dummy(ImVec2(0.0f, 6.0f * ImGui::GetDynamicWidgetScale()));
@@ -359,7 +356,7 @@ namespace FUCK::Host
 		});
 	}
 
-	// Saves a plugin's INI or keybinds, then tells the settings listeners, so its owner can reload when another plugin saved it
+	// Saves a plugin's INI or keybinds, then tells the settings listeners, so its owner can reload if another plugin saved it
 	static void SavePluginFile(const char* pluginName, const char* savedBy, bool keybinds, void* userdata, void (*callback)(CSimpleIniA&, void*))
 	{
 		if (!callback || !pluginName)
@@ -463,7 +460,7 @@ namespace FUCK::Host
 		return nullptr;
 	}
 
-	// Requested images, shared with the loader while waiting or loading, so releasing one can't free it under a background thread
+	// Shared with the loader, so releasing an image can't free it while it's loading in the background
 	static std::mutex                                                g_requestedLock;
 	static std::unordered_map<void*, std::shared_ptr<ImGui::Texture>> g_requested;
 
@@ -472,7 +469,7 @@ namespace FUCK::Host
 		if (!request || request->size == 0)
 			return nullptr;
 
-		// Read only as much as the caller's version of the struct holds, so newer options keep their defaults
+		// Only copy what the caller's version of the struct has, so newer options keep their defaults
 		FUCK::ImageRequest options{};
 		std::memcpy(&options, request, std::min<std::size_t>(request->size, sizeof(options)));
 		options.size = sizeof(options);
@@ -515,8 +512,8 @@ namespace FUCK::Host
 		}
 	}
 
-	// Images let go of, kept until the frame's drawn (ReleaseLetGoImages). ImGui only draws at the frame's end, from the view each
-	// image gave it, so a plugin that drew an image and let it go in the same frame had freed what ImGui then drew from
+	// Released images, kept until the frame's drawn (ReleaseLetGoImages). ImGui doesn't draw until the end of the frame, so freeing
+	// one any earlier could free something it's about to draw
 	static std::mutex                                   g_letGoLock;
 	static std::vector<std::shared_ptr<ImGui::Texture>> g_letGo;
 
@@ -552,7 +549,7 @@ namespace FUCK::Host
 
 	static void GetImageInfo_Impl(void* tex, float* w, float* h)
 	{
-		// Only once it's ready, as a background load sets the size as it finishes
+		// Only once it's ready, as a background load sets the size when it finishes
 		if (tex && static_cast<ImGui::Texture*>(tex)->GetSRView()) {
 			auto* t = static_cast<ImGui::Texture*>(tex);
 			if (w)
@@ -720,8 +717,7 @@ namespace FUCK::Host
 	static void SetNextWindowPos_Impl(float x, float y, int c, float px, float py) { ImGui::SetNextWindowPos({ x, y }, c, { px, py }); }
 	static void SetNextWindowSize_Impl(float x, float y, int c) { ImGui::SetNextWindowSize({ x, y }, c); }
 
-	// A decorated window's Draw() runs in the host's content child, which can't be moved or sized itself,
-	// so these apply to the window it sits in
+	// A decorated window's Draw() runs in the host's content child, which can't be moved or sized itself, so these apply to its parent
 	static ImGuiWindow* s_contentChild = nullptr;
 	void                SetContentChild(ImGuiWindow* a_child) { s_contentChild = a_child; }
 	static ImGuiWindow* GetTargetWindow()
@@ -746,8 +742,7 @@ namespace FUCK::Host
 		if (y)
 			*y = s.y;
 	}
-	// What ImGui leaves where it was when a window moves while it's drawn: its rects, which the space left to items is measured to, and
-	// what it's drawn so far. Moved with it, so a window placed from its own Draw() lays out and draws this frame as if it had begun there
+	// Moves everything ImGui leaves behind when a window moves mid-draw, so windows can place themselves from Draw()
 	static void CarryWindow(ImGuiWindow* a_window, const ImVec2& a_offset)
 	{
 		for (ImRect* rect : { &a_window->OuterRectClipped, &a_window->InnerRect, &a_window->InnerClipRect, &a_window->WorkRect, &a_window->ParentWorkRect,
@@ -778,14 +773,14 @@ namespace FUCK::Host
 			return;
 		CarryWindow(target, offset);
 
-		// A decorated window's content child, begun before Draw() moved the window, goes with it
+		// Take a decorated window's content child along too
 		if (ImGuiWindow* current = ImGui::GetCurrentWindow(); current != target) {
 			ImGui::SetWindowPos(current, current->Pos + offset, ImGuiCond_Always);
 			CarryWindow(current, offset);
 		}
 	}
 	static void SetWindowSize_Impl(float x, float y, int c) { ImGui::SetWindowSize(GetTargetWindow(), { x, y }, c); }
-	// Corners follow the theme, for the host's windows and any a plugin begins itself
+	// Use the theme's corners, including for windows plugins begin themselves
 	static bool BeginWindow_Impl(const char* n, bool* o, int f)
 	{
 		const bool themed  = ImGui::PushThemedWindowBg();
@@ -838,7 +833,7 @@ namespace FUCK::Host
 	static bool Combo_Impl(const char* label, int* current_item, const char* const* items, int items_count) { return ImGui::ComboStyled(label, current_item, items, items_count); }
 	static bool ComboWithFilter_Impl(const char* label, int* current_item, const char* const* items, int items_count, int popup_max_height)
 	{
-		// Internal conversion from raw C-array to std::vector for ImGui::ComboWithFilter implementation
+		// ImGui::ComboWithFilter takes a std::vector
 		std::vector<std::string> vecItems;
 		vecItems.reserve(items_count);
 		for (int i = 0; i < items_count; ++i) vecItems.emplace_back(items[i]);
@@ -902,11 +897,8 @@ namespace FUCK::Host
 			return ImGui::ButtonIconWithLabelStyled(label, reinterpret_cast<void*>(srv), size, alignFar, labelLeft);
 		return false;
 	}
-	// The picture fills the button and its corners are clipped to the theme's
-	// corner shape, rounded or cut away, so it isn't shrunk inside a padded
-	// frame. It's framed in the border colour, as a card is, and lit in the
-	// button colours while hovered or held, so a pushed Border colour marks a
-	// selected one
+	// The picture fills the whole button and is clipped to the theme's corners. The border uses the button colours while hovered or
+	// held, and pushing a Border colour can mark one as selected
 	static bool ImageButton_Impl(const char* str_id, void* user_texture_id, float x, float y, const ImVec4* tint)
 	{
 		auto* srv = GetSRV(user_texture_id);
@@ -977,13 +969,13 @@ namespace FUCK::Host
 
 	static bool BeginTooltip_Impl()
 	{
-		// Beside the item the pad's on, as FUCK's own tooltips are
+		// Beside the focused item, like FUCK's own tooltips
 		const auto* input = MANAGER(Input);
 		if (input->IsInputGamepad() && !input->IsCursorMovedByJoystick() && ImGui::IsItemFocused())
 			ImGui::PlaceTooltipBesideItem(GImGui->LastItemData.Rect);
 		if (!ImGui::BeginTooltipThemed())
 			return false;
-		// Wrapped text stops at the picture's edge, as the tooltip is as wide as the picture
+		// Wrap at the picture's edge, as the tooltip's as wide as the picture
 		const float picture = ImGui::DrawTooltipPicture();
 		if (picture > 0.0f)
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + picture);
@@ -1012,7 +1004,7 @@ namespace FUCK::Host
 		bool res = ImGui::InputTextMultiline(label, buf, buf_size, size, flags);
 		ImGui::PopStyleColor(3);
 
-		// Focus shows on the border, as on the other fields, drags, and sliders, rather than ImGui's nav cursor
+		// Show focus on the border like the other fields, not with ImGui's nav cursor
 		const ImRect bb(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 		ImGui::DrawWidgetBorder(ImGui::GetWindowDrawList(), bb, ImGui::IsItemHovered() || ImGui::IsItemActive() || ImGui::IsWidgetFocused(ImGui::GetItemID()), ImGui::GetStyle().FrameRounding);
 		return res;
@@ -1027,16 +1019,15 @@ namespace FUCK::Host
 	static void OpenPopup_Impl(const char* str_id, int flags) { ImGui::OpenPopup(str_id, static_cast<ImGuiPopupFlags>(flags)); }
 	static bool BeginPopup_Impl(const char* str_id, int /*flags*/)
 	{
-		// "flags" is currently ignored to prevent FUCK::WindowFlags clashing with ImGuiWindowFlags.
-		// Reserved for future translation logic.
+		// "flags" is currently ignored to prevent FUCK::WindowFlags clashing with ImGuiWindowFlags. Reserved for future translation logic.
 		return ImGui::BeginPopupThemed(str_id);
 	}
 
 	static bool BeginPopupModal_Impl(const char* name, bool* p_open, int /*flags*/)
 	{
 		// "flags" is currently ignored for the same reason.
-		// Modals size to their contents every frame, as plain popups do, so they never need a scrollbar or the resize grip, which
-		// didn't work. The title bar is padded like a button, so it fits its title as the rest of FUCK's frames fit their text
+		// Modals resize to fit every frame like popups do, so they don't need a scrollbar or the resize grip, which didn't work.
+		// The title bar is padded like a button to fit its title
 		const float scale = ImGui::GetDynamicWidgetScale();
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x + 4.0f * scale, 7.0f * scale));
 		const bool open = ImGui::BeginPopupModal(name, p_open, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize);
@@ -1233,7 +1224,7 @@ namespace FUCK::Host
 		auto state = kNone;
 		if (manager->IsOpen())
 			state |= kMenu;
-		// The console keeps the game's input even then, as FUCK's input hook lets it through, unless the menu was opened over it
+		// The console still gets input, unless the menu was opened over it
 		if (manager->IsInputBlocked() && !Input::Manager::ConsoleHasInput())
 			state |= kGameInput;
 		if (io.WantCaptureKeyboard)
@@ -1274,7 +1265,7 @@ namespace FUCK::Host
 		if (!move)
 			return;
 
-		// Only what the caller's struct holds, so an older or newer one reads safely
+		// Only copy what the caller's struct has, so older and newer versions are safe
 		CameraMoveEx copy;
 		std::memcpy(&copy, move, std::min<std::size_t>(move->size, sizeof(copy)));
 		copy.size = sizeof(copy);
@@ -1312,7 +1303,7 @@ namespace FUCK::Host
 
 	static void GetThemeColor_Impl(int which, float* r, float* g, float* b, float* a)
 	{
-		// By name, so the public order doesn't follow the theme's own
+		// By name, so the public order doesn't depend on the theme's
 		using T = FUCK::ThemeColor;
 		using U = ImGui::USER_STYLE;
 		U style = U::kTabBorderActive;
@@ -1387,14 +1378,14 @@ namespace FUCK::Host
 		auto* to   = onLeft ? rightPane : leftPane;
 		from->StateStorage.SetInt(NavPaneFocusKey(), static_cast<int>(g.NavWindow->ID));
 
-		// If filtering or a tool change removed the restored item, let the pane pick a fresh default.
+		// If filtering or a tool change removed the restored item, let the pane pick a new default
 		if (from->StateStorage.GetInt(NavPaneRequestKey(), -1) == g.FrameCount && g.NavId && !g.NavIdIsAlive) {
 			g.NavWindow->NavLastIds[ImGuiNavLayer_Main] = 0;
 			from->StateStorage.SetInt(NavPaneRequestKey(), g.FrameCount + 1);
 			return;
 		}
 
-		// Let controls and local navigation handle the key first. Only cross at the inside edge.
+		// Let controls and local navigation handle the key first. Only cross at the inside edge
 		if (g.ActiveId || g.IO.KeyMods || g.NavLayer != ImGuiNavLayer_Main ||
 			g.NavMoveDir != (onLeft ? ImGuiDir_Right : ImGuiDir_Left) ||
 			!ImGui::NavMoveRequestButNoResultYet() || !to->Active || to->SkipItems ||
@@ -1402,7 +1393,7 @@ namespace FUCK::Host
 			return;
 
 		ImGui::NavMoveRequestCancel();
-		// Restore before drawing the destination next frame, so a pane without focus history can pick a default.
+		// Restore before drawing the destination next frame, so a pane without focus history can pick a default
 		to->StateStorage.SetInt(NavPaneRequestKey(), g.FrameCount + 1);
 	}
 
@@ -1411,12 +1402,12 @@ namespace FUCK::Host
 		if (!desc || desc->size == 0)
 			return false;
 
-		// Read only as much as the caller's version of the struct holds, so newer options keep their defaults
+		// Only copy what the caller's version of the struct has, so newer options keep their defaults
 		FUCK::CardDesc options{};
 		std::memcpy(&options, desc, std::min<std::size_t>(desc->size, sizeof(options)));
 		options.size = sizeof(options);
 
-		// An image still loading or failed shows as such, unless the caller said otherwise
+		// Show whether it's loading or failed, unless the caller set a state
 		auto* srv = GetSRV(options.image);
 		if (!srv && options.image && options.state == FUCK::ImageState::kNone)
 			options.state = static_cast<FUCK::ImageState>(GetImageState_Impl(options.image));
@@ -1486,8 +1477,7 @@ namespace FUCK::Host
 
 	static bool ReadMeshMaterial_Impl(void* shaderProperty, void* alphaProperty, FUCK::MeshDraw* out)
 	{
-		// Read into one of this version's own and handed back as far as the caller's reaches, so a later MeshDraw's options never write
-		// past an older caller's
+		// Read into our own MeshDraw first, then only copy back what the caller's version has, so newer fields can't overflow an older struct
 		if (!shaderProperty || !out || !ModelRender::KnowsMeshDraw(out->size))
 			return false;
 

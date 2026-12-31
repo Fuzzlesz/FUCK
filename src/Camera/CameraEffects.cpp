@@ -15,7 +15,7 @@ namespace
         std::uint64_t attachInputUpdate;
     };
 
-    // Address Library IDs. Fill in the SE equivalents once the addresses and layouts are verified.
+    // Address Library IDs. Fill in SE once the addresses and layouts are verified
     inline constexpr Addresses kAddressesSE{};
     inline constexpr Addresses kAddressesAE{ 400333, 391007, 34185, 32899 };
 
@@ -51,7 +51,7 @@ namespace
         animate = reinterpret_cast<UpdateArt>(resolve(addresses.attachInputUpdate));
     }
 
-    // ActorMagicCaster::Update visual steps, called under the paused UV-slot override.
+    // The visual half of ActorMagicCaster::Update. Called under the paused UV-slot override
     void UpdateCasterArt(RE::Actor* a_actor, float a_dt) {
         for (const auto source : { RE::MagicSystem::CastingSource::kLeftHand, RE::MagicSystem::CastingSource::kRightHand }) {
             auto* const caster = static_cast<RE::ActorMagicCaster*>(a_actor->GetMagicCaster(source));
@@ -153,7 +153,7 @@ namespace
         }
     }
 
-    // An art's refraction layer refracts a screen the menu's render doesn't fill
+    // Refraction needs the full screen behind it, which menus don't render
     std::vector<RE::NiPointer<RE::NiAVObject>> g_hazeHidden;
 
     void HideHaze(RE::Actor* a_actor) {
@@ -212,8 +212,7 @@ namespace
         g_hazeHidden.clear();
     }
 
-    // A weapon equipped over a spell leaves the spell's art on the magic node. The caster's currentSpell is set only
-    // mid-cast, so the hand's equipped object says what it holds
+    // Equipping a weapon over a spell leaves the spell's art on the magic node. currentSpell is only set mid-cast, so check what's equipped
     std::vector<RE::NiPointer<RE::NiAVObject>> g_staleHidden;
 
     void HideStaleHandArt(RE::Actor* a_actor) {

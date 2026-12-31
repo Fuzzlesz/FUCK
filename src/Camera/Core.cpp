@@ -8,49 +8,49 @@ namespace Keys = Input::Keymap;
 
 namespace
 {
-	// Tuned against the speed sliders' defaults, so changing one changes how the camera feels for every consumer
+	// Tuned against the speed sliders' defaults. Changing these affects every plugin's camera
 	constexpr float MOUSE_WHEEL_MULT          =  0.1f;
 	constexpr float MOUSE_MOVE_MULT           =  0.002f;
 
 	constexpr float PITCH_CLAMP_LIMIT         =  1.55f;
 	constexpr float SCROLL_SMOOTH_SPEED       = 15.0f;
 	constexpr float FRAMING_DURATION          =  0.8f;
-	constexpr float FRAMING_HELD_TURN_TIME    =  0.4f;   // seconds the view takes to turn back to the base's once held framing's let go
-	constexpr int   FRAMING_SETTLE_FRAMES     =  5;      // how many updates the framing is recalculated for after it's applied instantly, while the subject's pose settles
-	constexpr float FRAMING_POSE_CHANGE       =  0.05f;  // kFollowPose: how much the body's height must change, as a share, before the framing follows, so idle sway can't
-	constexpr float FRAMING_POSE_SHIFT        =  0.2f;   // kFollowPose: or how far its middle must move across from where they stand, as a share of its height. Idle sway doesn't, a smith turning to the bellows does
-	constexpr float FRAMING_POSE_RISE         =  0.1f;   // kFollowPose: or up or down, as a share of its height, as the upper body framed does standing out of a crouched stance
-	constexpr float FRAMING_POSE_RESTING      =  0.1f;   // kFollowPose: once following, how slowly its middle must move, as a share of its height a second, to count as at rest
-	constexpr float FRAMING_POSE_SETTLE       =  0.3f;   // kFollowPose: and for how long, before the framing stops following it
+	constexpr float FRAMING_HELD_TURN_TIME    =  0.4f;   // seconds to turn back to the base's view once held framing is let go
+	constexpr int   FRAMING_SETTLE_FRAMES     =  5;      // updates spent recalculating instant framing while the subject's pose settles
+	constexpr float FRAMING_POSE_CHANGE       =  0.05f;  // kFollowPose: how much the body's height must change to reframe, as a share of it. Ignores idle sway
+	constexpr float FRAMING_POSE_SHIFT        =  0.2f;   // kFollowPose: or how far its middle must move sideways, as a share of its height. Catches a smith turning to the bellows
+	constexpr float FRAMING_POSE_RISE         =  0.1f;   // kFollowPose: or up and down, e.g. the upper body standing out of a crouch
+	constexpr float FRAMING_POSE_RESTING      =  0.1f;   // kFollowPose: below this speed it's at rest, in heights a second
+	constexpr float FRAMING_POSE_SETTLE       =  0.3f;   // kFollowPose: and for this long before it stops following
 	constexpr float FRAMING_FOLLOW_SPEED      =  4.0f;
-	constexpr float FRAMING_POSE_STILL        =  0.02f;  // kFollowPose: how little the body's height may change between frames, as a share, to count as holding still
-	constexpr float FRAMING_POSE_HOLD         =  0.25f;  // kFollowPose, armed: seconds a changed pose must hold still before it's framed, so a draw or sheathe plays out first. Unarmed, a pose (a kneel at a chest) is followed as it changes
-	constexpr float FRAMING_POSE_HOLD_SMALLER =  0.9f;   // and before it's framed smaller when it was framed armed, as swapping a drawn weapon puts it away for a moment before drawing the next
-	constexpr float FRAMING_PART_HOLD         =  0.15f;  // kFollowPose, for a framed part: a held item swapped or drawn is framed this soon after it stops
-	constexpr float FRAMING_PART_SETTLE       = 15.0f;   // how far a framed part must come to rest from where it was framed, so an idle's sway can't drag a close-up
-	constexpr float FRAMING_PART_STILL        =  1.0f;   // how little a framed part may move between frames to count as at rest
-	constexpr float FRAMING_PAIR_CHANGE       =  0.1f;   // how much the space between two framed together must change, as a share, before the framing follows
-	constexpr float FRAMING_KEEP_VIEW_MAX     = 60.0f;   // KeepView(): how far the view may be from the framing and still be kept, so a far one (the whole body, say) is framed afresh
-	constexpr float FRAMING_PART_MOVE         =  5.0f;
-	constexpr float FRAMING_PART_TURN         =  0.02f;  // radians the subject's turned since a part was framed before it's followed
-	constexpr float FRAMING_PART_AXIS         = 15.0f;   // how far a framed part may sit from the line the subject turns about and still count as on it   // how far a framed part may move round where the subject stands, in units, before the framing follows
-	constexpr float ACCEL_RATE                =  1.5f;   // per second held, for pan and zoom acceleration
+	constexpr float FRAMING_POSE_STILL        =  0.02f;  // kFollowPose: the most the body's height can change in a frame and still count as still, as a share
+	constexpr float FRAMING_POSE_HOLD         =  0.25f;  // kFollowPose, armed: seconds a new pose must hold before it's framed, so a draw or sheathe can finish. Unarmed poses are followed as they play
+	constexpr float FRAMING_POSE_HOLD_SMALLER =  0.9f;   // and before framing smaller while armed, as swapping weapons sheathes the old one first
+	constexpr float FRAMING_PART_HOLD         =  0.15f;  // kFollowPose, framed parts: how soon a swapped or drawn item is framed after it stops
+	constexpr float FRAMING_PART_SETTLE       = 15.0f;   // how far a framed part must move before it's framed again, so idle sway can't drag a close-up
+	constexpr float FRAMING_PART_STILL        =  1.0f;   // the most a framed part can move in a frame and still count as at rest
+	constexpr float FRAMING_PAIR_CHANGE       =  0.1f;   // how much the gap between two subjects must change to reframe, as a share
+	constexpr float FRAMING_KEEP_VIEW_MAX     = 60.0f;   // KeepView(): the furthest the view can be from the framing and still be kept
+	constexpr float FRAMING_PART_MOVE         =  5.0f;   // how far a framed part must swing around the subject before the framing follows
+	constexpr float FRAMING_PART_TURN         =  0.02f;  // radians the subject must turn before a framed part is followed
+	constexpr float FRAMING_PART_AXIS         = 15.0f;   // how far a framed part can be from the subject's axis and still count as on it
+	constexpr float ACCEL_RATE                =  1.5f;   // per second held, for pan and zoom
 	constexpr float ACCEL_MAX                 = 15.0f;
 	constexpr float CINEMATIC_SPEED           = 10.0f;
-	constexpr float REFERENCE_DISTANCE        = 43.0f;   // camera to pivot where speeds are as set: RaceMenu's face view
+	constexpr float REFERENCE_DISTANCE        = 43.0f;   // the camera distance where speeds match the settings, from RaceMenu's face view
 	constexpr float EPSILON                   =  0.001f;
 	constexpr float DOUBLE_CLICK_TIME         =  0.35f;  // seconds between middle clicks that reset the camera
-	constexpr float DOUBLE_CLICK_TRAVEL       =  8.0f;   // pixels the mouse may move between them, so a drag doesn't count
-	constexpr float SIDE_VIEW_MIN_REACH       =  3.0f;   // how far off the subject's axis a framed part must be before the camera orbits to its side
-	constexpr float FOCUS_HOLD                =  0.5f;   // zoomToFocus: seconds without zooming in before the next zoom picks its point afresh
-	constexpr float FOCUS_MIN_DEPTH           =  5.0f;   // zoomToFocus: how far ahead a point must be to head for it
-	constexpr float FOCUS_NEAR                =  0.25f;  // zoomToFocus: how near the aim a point must be, as a share of half the view's height, else the head's taken
+	constexpr float DOUBLE_CLICK_TRAVEL       =  8.0f;   // pixels the mouse can move between them, so a drag doesn't count
+	constexpr float SIDE_VIEW_MIN_REACH       =  3.0f;   // how far off the subject's axis a framed part must be to orbit to its side
+	constexpr float FOCUS_HOLD                =  0.5f;   // zoomToFocus: seconds without zooming in before a new point is picked
+	constexpr float FOCUS_MIN_DEPTH           =  5.0f;   // zoomToFocus: how far ahead a point must be to zoom to it
+	constexpr float FOCUS_NEAR                =  0.25f;  // zoomToFocus: how close to the aim a point must be, as a share of half the view's height. Otherwise it's the head
 	constexpr float FOCUS_BLEND_SPEED         =  4.0f;
-	constexpr float TURN_SPEED_RATE           = 20.0f;   // turnCoast: about the last 50 ms of a drag sets the speed it carries
-	constexpr float TURN_COAST_TIME           =  0.05f;  // turnCoast: the carried speed's decay, so a coast is mostly gone in 150 ms
+	constexpr float TURN_SPEED_RATE           = 20.0f;   // turnCoast: uses about the last 50 ms of a drag
+	constexpr float TURN_COAST_TIME           =  0.05f;  // turnCoast: how fast it slows, mostly gone in 150 ms
 	constexpr float TURN_COAST_MIN            =  0.05f;  // turnCoast: radians a second, below which it stops
 
-	// An offset from where the subject stands, turned into their own frame (across, ahead, up), so turning them on the spot leaves it as it is
+	// Turns an offset into the subject's own space (across, ahead, up), so turning on the spot doesn't change it
 	RE::NiPoint3 ToFacing(const RE::NiPoint3& a_offset, std::optional<float> a_facing)
 	{
 		if (!a_facing)
@@ -85,15 +85,15 @@ bool Camera::Config::HasCustomSpeeds() const
 
 namespace
 {
-	// added to worldFOV by the game, as sprinting and bow zoom do. FUCK's FOV goes here, leaving worldFOV as the player set it
+	// The game adds this to worldFOV, e.g. for sprinting and bow zoom. FUCK uses it too, so the player's worldFOV isn't touched
 	float& WorldFovModifier()
 	{
 		static REL::Relocation<float*> modifier{ RELOCATION_ID(527997, 414942) };
 		return *modifier;
 	}
 
-	// the first or third-person camera's FOV control, whose z the modifier's taken from each frame while the game runs (Improved Camera
-	// adds its own zoom to it), so FUCK's goes there too. none for other cameras
+	// The first or third-person camera's FOV control. The game copies its z to the modifier each frame (and Improved Camera adds its
+	// zoom there), so FUCK's has to go there too. nullptr for other cameras
 	float* FovControlZ()
 	{
 		auto camera = RE::PlayerCamera::GetSingleton();
@@ -131,7 +131,7 @@ namespace Camera
 	{
 		return std::abs(_camOffset.x) > 0.01f || std::abs(_camOffset.y) > 0.01f || std::abs(_camOffset.z) > 0.01f ||
 		       std::abs(_camRotZ) > 0.001f    || std::abs(_camRotX) > 0.001f || std::abs(_camRoll) > 0.001f       ||
-		       std::abs(_fovOffset - _startFovOffset) > 0.01f || (a_userChangesOnly && _keepView ? _framedBeforeKeep : _isFramed) != _startedFramed;  // framed or not as it began isn't a change
+		       std::abs(_fovOffset - _startFovOffset) > 0.01f || (a_userChangesOnly && _keepView ? _framedBeforeKeep : _isFramed) != _startedFramed;  // only a change from how it began counts
 	}
 
 	bool Core::GetCurrentFov(float& a_horizontal, float& a_vertical)
@@ -160,14 +160,13 @@ namespace Camera
 		if (_baseFov <= 0.0f)
 			return 1.0f;
 
-		// Scale by how much more (or less) of the scene is on screen than at the player's FOV, as visible width grows with tan(fov / 2)
+		// Visible width grows with tan(fov / 2), so scale by that
 		return FovScale(_baseFov, _baseFov + _fovOffset);
 	}
 
 	float Core::GetDistanceScale()
 	{
-		// How far the camera is from what it orbits, against one distance for every session, so moving covers the same share of the
-		// screen at any range, in any menu. Without a pivot (orbiting in place) speeds stay as set
+		// Scales with the distance to the pivot, so speeds feel the same at any range. Without a pivot, they stay as set
 		if (_cameraDistance <= 0.0f)
 			return 1.0f;
 
@@ -181,11 +180,10 @@ namespace Camera
 		// Pan faster when zoomed out / wide FOV so the subject crosses the screen at a consistent rate
 		scales.pan = std::clamp(GetDistanceScale() * GetFovScale(), 0.1f, 25.0f);
 
-		// Zoom by distance only, so each step covers the same share of the way to the subject at any range
+		// Zoom by distance only, so each step feels the same at any range
 		scales.zoom = GetDistanceScale();
 
-		// Orbit & pitch only follow FOV: at a narrow FOV the same angular step swings the
-		// subject much further across the screen, so slow rotation down to keep precision
+		// Orbit & pitch only follow FOV, as the same angle swings much further across the screen when it's narrow
 		scales.rot = GetFovScale();
 
 		return scales;
@@ -193,7 +191,7 @@ namespace Camera
 
 	void Core::UpdateKbmAcceleration(bool a_isTranslating, float a_interval)
 	{
-		// Translation accelerates the longer it's held
+		// Panning speeds up the longer it's held
 		if (a_isTranslating) {
 			_kbmAcceleration = std::min(_kbmAcceleration + ACCEL_RATE * a_interval, ACCEL_MAX);
 		} else {
@@ -203,7 +201,7 @@ namespace Camera
 
 	void Core::UpdateZoomAcceleration(float a_interval)
 	{
-		// Zoom speeds up the longer it's held, when the session asks for it, so long distances can be crossed
+		// So does zooming, if the session asks for it
 		if (_zoomAccelEnabled && _isZooming) {
 			_zoomAcceleration = std::min(_zoomAcceleration + ACCEL_RATE * a_interval, ACCEL_MAX);
 		} else {
@@ -212,7 +210,7 @@ namespace Camera
 		_isZooming = false;
 	}
 
-	// The player's own tilt the way they've chosen. Not a client's moves, which are already the way it means
+	// Only for the player's own controls. A client's moves already go the way it wants
 	float Core::Tilt(const Config& a_settings) { return a_settings.invertTilt ? -1.0f : 1.0f; }
 	float Core::Orbit(const Config& a_settings) { return a_settings.invertOrbit ? -1.0f : 1.0f; }
 
@@ -284,8 +282,7 @@ namespace Camera
 		ApplyFov();
 	}
 
-	// A handover into framing moves as one, the view it began at giving way as the framing comes in. Eased on their own, the offsets would
-	// reach the base view well before the framing does, so the camera would stop there on the way
+	// Fades out the starting view as the framing comes in. Eased separately, the offsets finish first and the camera stops partway
 	void Core::FollowHandover()
 	{
 		if (!_handover)
@@ -339,15 +336,14 @@ namespace Camera
 		FrameInput in = GatherInput(a_state);
 		in.mouseDelta = std::exchange(_pendingDrag, ImVec2(0.0f, 0.0f));
 
-		// The drags below, which the input hook holds the cursor still for
+		// Drags the input hook holds the cursor still for
 		const bool mouseFree = !in.isUIHovered && !in.isPopupOpen && !in.mouseLocked;
 		_isDragging          = mouseFree && ((in.mmbDown && a_state.cameraMoves && in.isCameraMode) || (in.rmbDown && _turningEnabled));
 
 		if (HandleResetGesture(in, a_interval))
 			return;
 
-		// Scrolls outside camera mode are dropped, so a list scrolled without Ctrl doesn't zoom once Ctrl is pressed, and likewise with
-		// cameraMoves off
+		// Drop scrolls outside camera mode, so they don't zoom later once Ctrl is pressed
 		if (!a_state.cameraMoves || !in.isCameraMode) {
 			_pendingScroll = 0.0f;
 		} else {
@@ -366,7 +362,7 @@ namespace Camera
 
 	bool Core::HandleResetGesture(const FrameInput& a_in, float a_interval)
 	{
-		// A double middle click, not over UI the client or FUCK owns, and not after the mouse has wandered off
+		// Double middle click to reset. Not over UI, and not if the mouse moved too far
 		const ImVec2 delta  = a_in.mouseDelta;
 		_sinceMiddleClick  += a_interval;
 		_middleClickTravel += std::abs(delta.x) + std::abs(delta.y);
@@ -377,11 +373,11 @@ namespace Camera
 		bool reset = false;
 		if (middlePressed && !a_in.isUIHovered && !a_in.isPopupOpen && !a_in.mouseLocked) {
 			reset              = _sinceMiddleClick < DOUBLE_CLICK_TIME && _middleClickTravel < DOUBLE_CLICK_TRAVEL;
-			_sinceMiddleClick  = reset ? DOUBLE_CLICK_TIME : 0.0f;  // a third click starts afresh
+			_sinceMiddleClick  = reset ? DOUBLE_CLICK_TIME : 0.0f;  // so a third click doesn't reset again
 			_middleClickTravel = 0.0f;
 		}
 
-		// RB + R3, while RB holds the game's input, so the menu doesn't see the click
+		// RB + R3. RB already blocks the game's input, so the menu won't see the click
 		const bool r3Down = FUCK::IsInputDown(Keys::kGP_R3);
 		if (r3Down && !_wasR3Down && a_in.isGlobalGP)
 			reset = true;
@@ -396,7 +392,7 @@ namespace Camera
 	{
 		_handover.reset();
 
-		// Framed or not as the session began
+		// Back to how the session began
 		if (_isFramed != _startedFramed)
 			SetBodyFraming(_startedFramed, _framingRect, _framingMargin);
 
@@ -415,8 +411,7 @@ namespace Camera
 
 	void Core::ClampPitch()
 	{
-		// Pitch offsets turn against the base camera's own pitch, so measure the limit from it.
-		// Keeps the total short of straight up or down, to prevent gimbal flips
+		// Pitch offsets add to the base camera's pitch, so limit the total. Stops short of straight up or down to prevent gimbal flips
 		float basePitch = 0.0f;
 
 		RE::NiPoint3  baseTranslate;
@@ -430,7 +425,7 @@ namespace Camera
 
 	void Core::UpdateFramingBlend(float a_interval)
 	{
-		// Ease the swoop in and out, landing exactly on the base view or the body, so a leftover fraction can't keep the camera updating
+		// Ends on exactly 0 or 1, so a leftover fraction can't keep the camera updating
 		float step        = a_interval / FRAMING_DURATION;
 		_framingProgress  = std::clamp(_framingProgress + (_isFramed ? step : -step), 0.0f, 1.0f);
 		_framingBlend     = _framingProgress * _framingProgress * (3.0f - 2.0f * _framingProgress);
@@ -597,7 +592,7 @@ namespace Camera
 
 		float rotAmount = 0.0f;
 
-		// Any click or pad turn ends a coast at once, so it never fights the next input
+		// Any other input ends a coast
 		const bool released = _wasMouseSubjRot && !allowMouseRot && !a_in.rmbDown;
 		if (allowMouseRot || allowGPRot || a_in.mmbDown || FUCK::IsInputDown(Keys::kMouse_Left))
 			_turnCoast = 0.0f;
@@ -607,7 +602,7 @@ namespace Camera
 				constexpr float MOUSE_TURN_SPEED = 0.005f;  // radians per pixel
 				rotAmount                        = a_in.mouseDelta.x * MOUSE_TURN_SPEED;
 			}
-			// The drag's speed over its last moments, so one that slowed to a stop before release has nothing left to carry
+			// Tracks the last moments of the drag, so slowing to a stop before release doesn't coast
 			if (a_interval > 0.0f)
 				_turnSpeed = std::lerp(_turnSpeed, rotAmount / a_interval, SmoothFactor(TURN_SPEED_RATE, a_interval));
 		} else if (allowGPRot) {
@@ -623,7 +618,7 @@ namespace Camera
 		if (!allowMouseRot)
 			_turnSpeed = 0.0f;
 
-		// The drag itself stays 1:1; only after release does the turn ease out
+		// Only eases after release, the drag itself stays 1:1
 		if (_turnCoast != 0.0f) {
 			rotAmount   = _turnCoast * a_interval;
 			_turnCoast *= std::exp(-a_interval / TURN_COAST_TIME);
@@ -639,7 +634,7 @@ namespace Camera
 		}
 	}
 
-	// A framed part turns in place: the camera moves with it as the subject turns, so the part stays framed and the body turns round it
+	// Moves the camera with a framed part as the subject turns, so it stays framed
 	void Core::FollowTurnedPart()
 	{
 		if (!_hasFraming || _framingHeld || !_host.FramesPart())
@@ -649,7 +644,7 @@ namespace Camera
 		if (!_host.GetBodyPoints(body))
 			return;
 
-		// Not up or down, as turning doesn't move it that way, only their breathing since it was framed, which would jump as a turn begins
+		// Ignore height, as that's only breathing and would jump when a turn starts
 		const auto   anchor       = _host.GetAnchor().value_or(_originalTranslate);
 		RE::NiPoint3 moved        = body.centre - anchor - _framingPivotDeltaTo;
 		moved.z                   = 0.0f;
@@ -690,13 +685,12 @@ namespace Camera
 
 		CaptureBaseFov();
 
-		// Not until the framing's measured, which can take a few frames as a menu opens, as a narrower FOV on the unframed camera would show
-		// a close-up of whatever's in front of it before the framing lands
+		// Wait for the framing to be measured, which can take a few frames as a menu opens. Narrowing the FOV before then would flash a
+		// close-up of whatever's in front of the camera
 		if (_isFramed && !_hasFraming && !(_keepViewPending && _hasLastOut))
 			return;
 
-		// The FOV on screen is held, so a mod changing worldFOV mid-session (a conversation camera easing in its zoom) doesn't change
-		// the view: whatever it moves worldFOV by, the modifier takes back
+		// Cancels out other mods changing worldFOV mid-session, e.g. a conversation camera's zoom
 		if (_baseFov != 0.0f) {
 			const float drift = (_baseFov - _baseModifier) - camera->GetRuntimeData2().worldFOV;
 			SetFovModifier(_fovOffset + a_change + drift);
@@ -707,8 +701,7 @@ namespace Camera
 	void Core::SetFovModifier(float a_offset)
 	{
 		WorldFovModifier() = _baseModifier + a_offset;
-		// A switch of camera mid-session (a script going to first person) moves FUCK's FOV to the new camera's control, and gives the
-		// last one back its own, so it doesn't open narrowed once the game switches to it again
+		// The camera changed mid-session (e.g. a script going to first person), so use the new one's control and restore the old one
 		const auto z = FovControlZ();
 		if (z != _fovControl) {
 			if (_fovControl)
@@ -735,55 +728,52 @@ namespace Camera
 		}
 	}
 
-	// kFollowPose: a framed body that stands up from a kneel, or sits, is framed again, easing over so the camera doesn't jump
+	// kFollowPose: reframes a body that stands up, sits, or kneels, easing over
 	void Core::FollowFramedPose(float a_interval)
 	{
 		if (!_isFramed || !_hasFraming)
 			return;
 
-		// Held, nothing's measured afresh, but an ease already begun carries on to where it was going rather than stopping part way. Nor
-		// while a subject pose eases, which isn't the body's own pose changing, so the framing isn't sent after it a second time
+		// While held, an ease that's already begun still finishes. A subject pose easing isn't a change of the body's own, so skip it
 		const bool easing = _host.IsPoseEasing();
 		if (std::exchange(_poseEasing, easing) && !easing)
 			_poseLanded = true;
 		BodyPoints body;
 		bool       measured = !_framingHeld && !easing && _host.GetBodyPoints(body);
 
-		// A kept view follows only when told to (Reframe), so turning the subject or an idle doesn't drag it round
+		// A kept view only moves when told to (Reframe)
 		if (_keepView)
 			measured = false;
 
-		// Only once a changed pose has held still for a moment, so an animation (an equip, a draw) is framed where it ends, not part way
+		// Wait for a changed pose to hold still, so an equip or draw is framed where it ends
 		if (_followPose && measured) {
 			const float height = body.top.GetDistance(body.bottom);
 			const bool  still  = std::abs(height - _poseHeight) <= _poseHeight * FRAMING_POSE_STILL;
 			_poseHeight        = height;
 			_poseStillFor      = still ? _poseStillFor + a_interval : 0.0f;
 
-			// How fast its middle moves round where they stand, in their own frame, for when a follow can stop. Turning them doesn't count
+			// How fast the body's middle is moving, to tell when to stop following. Relative to their facing, so turning doesn't count
 			const auto  centre = ToFacing(body.centre - _host.GetAnchor().value_or(_originalTranslate), _host.GetFacing());
 			const float speed  = a_interval > 0.0f ? centre.GetDistance(_poseCentreLast) / a_interval : 0.0f;
 			_poseCentreLast    = centre;
 
-			// A subject pose landed: the framing was set as it began, so the body as it's left is what's framed, not a change to follow
+			// The framing was already set for this pose when it began, so take it as is
 			if (std::exchange(_poseLanded, false)) {
 				_framingHeight = height;
 				_framingCentre = centre;
 			}
 
-			// Unarmed, followed as it goes, so an animation (a kneel at a chest) is framed while it plays rather than once it's over
+			// Unarmed poses are framed as they play, e.g. kneeling at a chest
 			const bool  armed  = _framingArmed || _host.HasWeaponOut();
 			const bool  swap   = _framingArmed && height < _framingHeight;
 			const float hold   = _host.FramesPart() ? FRAMING_PART_HOLD : !armed ? 0.0f : swap ? FRAMING_POSE_HOLD_SMALLER : FRAMING_POSE_HOLD;
 
-			// Its height changed, or it moved across from where they stand, as an animation that steps or leans away does. Turned on the spot
-			// it hasn't, as a drawn weapon's stance would otherwise carry the framing round with them
+			// Changed height, or moved away from where they stand. Relative to their facing, so turning on the spot doesn't count
 			const bool resized = std::abs(height - _framingHeight) > _framingHeight * FRAMING_POSE_CHANGE;
 			const auto drift   = centre - _framingCentre;
 			const bool shifted = !_host.FramesPart() && std::hypot(drift.x, drift.y) > _framingHeight * FRAMING_POSE_SHIFT;
-			// Its middle risen or sunk, e.g. the upper body, whose measure doesn't change, stood up from a weapon's crouch for a spell held
-			// in both. Up, as soon as any other change, as the head's leaving the frame. Down, armed, only once it's held as long as a swap
-			// takes, as equipping stands them up for a moment before the crouch comes back
+			// The middle rose or sank, e.g. standing out of a weapon's crouch to hold a spell in both hands. Rising reframes right away, as the
+			// head's leaving the frame. Sinking while armed waits longer, as equipping makes them stand for a moment
 			const bool  risen    = !_host.FramesPart() && std::abs(drift.z) > _framingHeight * FRAMING_POSE_RISE;
 			const float riseHold = armed && drift.z < 0.0f ? FRAMING_POSE_HOLD_SMALLER : hold;
 			if (!_poseFollowing && ((_poseStillFor >= hold && (resized || shifted)) || (_poseStillFor >= riseHold && risen))) {
@@ -791,8 +781,7 @@ namespace Camera
 				_poseRestFor   = 0.0f;
 			}
 
-			// Once it's begun, framed afresh every frame until it comes to rest, so the eased camera tracks the movement smoothly rather than
-			// catching up in steps each time it gets far enough off
+			// Once started, reframe every frame until they're at rest, so the camera moves smoothly instead of in steps
 			if (_poseFollowing) {
 				UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 				const bool resting = still && speed <= _framingHeight * FRAMING_POSE_RESTING;
@@ -802,7 +791,7 @@ namespace Camera
 			}
 		}
 
-		// A part that comes to rest elsewhere (a weapon drawn to the hand) is framed again there, as the orbit turns about where it was framed
+		// Reframe a part that settled somewhere else (a weapon drawn to the hand), so the orbit pivots around the right spot
 		if (measured && _host.FramesPart()) {
 			const auto offset = body.centre - _host.GetAnchor().value_or(_originalTranslate);
 			const bool still  = offset.GetDistance(_partLast) <= FRAMING_PART_STILL;
@@ -812,14 +801,12 @@ namespace Camera
 				UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 		}
 
-		// A framed part is followed as it moves round the subject, e.g. a hand as they're turned, as its framing is kept relative to where
-		// they stand rather than to the part
-		// A part near the line they turn about, a head or a foot, only up and down, so turning them doesn't drag the camera round with it
-		// Only once they've been turned, so a hand swaying in an idle, close up on a ring, doesn't drag the framing about with it
+		// Follow a framed part as it moves around a turning subject, e.g. a hand. Parts near their axis, like the head, only follow up
+		// and down. Waits until they've turned, so idle sway doesn't drag a close-up
 		const auto facing = _host.GetFacing();
 		const bool turned = facing && _framingFacing &&
 		                    std::abs(std::remainder(*facing - *_framingFacing, 2.0f * std::numbers::pi_v<float>)) > FRAMING_PART_TURN;
-		// At rest only, as a held item being swapped shows the real one for a frame
+		// Only at rest, as swapping an item shows the real one for a frame
 		if (measured && turned && _host.FramesPart() && _partStillFor >= FRAMING_PART_HOLD) {
 			const auto   anchor = _host.GetAnchor().value_or(_originalTranslate);
 			const auto   offset = body.centre - anchor;
@@ -831,7 +818,7 @@ namespace Camera
 			}
 		}
 
-		// Two framed together are framed again as they draw closer or apart, e.g. one following the other
+		// Reframe a pair as they move closer or apart
 		if (measured && body.pair && std::abs(body.sideA.GetDistance(body.sideB) - _framingSpread) > _framingSpread * FRAMING_PAIR_CHANGE) {
 			UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 		}
@@ -842,14 +829,13 @@ namespace Camera
 		_framingDistance   = std::lerp(_framingDistance, _framingDistanceTo, t);
 	}
 
-	// One ease for the framing and the moves, for a move from one framing to another, as at their own speeds the orbit lands before the camera
-	// reaches the part
+	// Eases the framing and moves together. At their own speeds, the orbit lands before the camera does
 	void Core::EasePartChange()
 	{
 		if (!_hasFraming || _framingProgress < 1.0f)
 			return;
 
-		// The orbit taken the short way round, as a turn of a whole circle looks the same
+		// Take the orbit the short way round
 		_camRotZ = _targetCamRotZ - std::remainder(_targetCamRotZ - _camRotZ, 6.2831853f);
 
 		_partEase         = 0.0f;
@@ -878,7 +864,7 @@ namespace Camera
 		_camRoll           = std::lerp(_easeFromRoll, _targetCamRoll, s);
 	}
 
-	// What a framed body orbits and zooms on: the head, as unframed, or the middle of a framed part or of two framed together
+	// What a framed body orbits and zooms on: the head, or the middle of a framed part or pair
 	RE::NiPoint3 Core::FramedPivot(const BodyPoints& a_body)
 	{
 		if (PivotsOnHead(a_body.pair)) {
@@ -893,12 +879,11 @@ namespace Camera
 		return !a_pair && !_host.FramesPart();
 	}
 
-	// Framing holds the head where it was measured, so a wide shot doesn't sway with an idle. Zoomed in, that drift leaves the frame,
-	// so the live head is followed more as the camera closes in, fully by halfway. Turned since, it's taken back round to where it'd be
-	// had they not turned, so only its own drift is followed, not its swing round where they stand
+	// Framing holds the head where it was measured, so a wide shot doesn't sway. Up close it would drift out of frame, so follow the
+	// live head more as the camera zooms in. Undoes any turning first, so only the head's own movement is followed
 	RE::NiPoint3 Core::HeadFollow(const RE::NiPoint3& a_anchor) const
 	{
-		constexpr float HEAD_FOLLOW_FULL = 0.5f;  // share of the way in at which the head's followed fully
+		constexpr float HEAD_FOLLOW_FULL = 0.5f;  // how zoomed in before the head's fully followed, as a share
 
 		if (!PivotsOnHead(_framingSpread > 0.0f) || _framingDistance <= EPSILON)
 			return {};
@@ -929,8 +914,8 @@ namespace Camera
 		if (!_host.GetBodyPoints(body))
 			return;
 
-		// Measured at the FOV the session opened at, so changing it zooms on the framing rather than moving the camera to keep the body its
-		// size, which a narrow FOV would carry out through the walls. The frustum is at the FOV the last frame was drawn at
+		// Measured at the starting FOV, so changing the FOV zooms instead of moving the camera to compensate, which could push it through
+		// walls. The frustum still has the last drawn FOV, so correct for that
 		const float drawnFov = s_drawnFov > 0.0f ? s_drawnFov : _baseFov + _appliedFovOffset;
 		const float lens     = _baseFov > 0.0f ? FovScale(drawnFov, _baseFov + _startFovOffset) : 1.0f;
 
@@ -940,14 +925,14 @@ namespace Camera
 
 		float pivotDepth = (a_pivot - _originalTranslate).Dot(ForwardAxis(_originalRotate));
 
-		// Relative to where the subject stands, so neither idle animation nor the game's camera easing on can drag it around
+		// Relative to where the subject stands, so idles and the game's camera can't drag it around
 		const auto anchor      = _host.GetAnchor().value_or(_originalTranslate);
 		const auto framedPivot = FramedPivot(body);
 		_framingCamDeltaTo     = framing->camPos - anchor;
-		// Kept at the view it began from, so turning framing on doesn't move the camera, and later framings move it only as the part moves
+		// Start from the current view, so turning framing on doesn't move the camera
 		if (_keepView) {
 			if (std::exchange(_keepViewPending, false) && _hasLastOut) {
-				// Changing the orbit pivot must leave the camera where the old pivot put it.
+				// Changing the orbit pivot mustn't move the camera
 				const auto adjust = [&](const RE::NiPoint3& a_pivotWas, const RE::NiPoint3& a_cameraWas) {
 					const auto orbited = OrbitAroundZ(a_pivotWas, a_cameraWas, _camRotZ);
 					const auto base    = OrbitAroundZ(framedPivot + _headFollow, orbited, -_camRotZ);
@@ -955,8 +940,7 @@ namespace Camera
 				};
 				_framingAdjust = adjust(_lastOutPivot, _lastOutTranslate);
 				if (_framingAdjust.Length() > FRAMING_KEEP_VIEW_MAX) {
-					// The base camera's own view if that's near enough, as unframed it's the one that would've been kept, else framed afresh. The
-					// moves ease away as they do without the view kept, or a zoom in would carry it on past the subject
+					// Keep the base camera's view if it's close enough. The moves still ease away, or a zoom would carry on past the subject
 					_framingAdjust = adjust(a_pivot, _originalTranslate);
 					if (_framingAdjust.Length() > FRAMING_KEEP_VIEW_MAX)
 						_framingAdjust = {};
@@ -965,7 +949,7 @@ namespace Camera
 					if (a_ease)
 						EasePartChange();
 				} else {
-					// The new framing already lands on the old view. Blending in from the native pose would show its tab reset.
+					// Already on the old view. Blending in from the base would show its tab reset
 					_framingProgress = _framingBlend = 1.0f;
 					_framedOver = false;
 					a_ease = false;
@@ -977,12 +961,11 @@ namespace Camera
 		_framingCentre       = ToFacing(body.centre - anchor, _host.GetFacing());
 		_framingFacing       = _host.GetFacing();
 		_framingDistanceTo   = std::max(framing->depth - pivotDepth, 0.0f);
-		_framingHeight       = body.top.GetDistance(body.bottom);  // along the body, so it holds for one lying down too
+		_framingHeight       = body.top.GetDistance(body.bottom);  // along the body, so it works lying down too
 		_framingArmed        = _host.HasWeaponOut();
 		_framingSpread       = body.pair ? body.sideA.GetDistance(body.sideB) : 0.0f;
 
-		// A hand, a foot or a held item seen head-on is a sliver, so the camera orbits once to the side it sits on, looking in along the line
-		// from the subject's axis out through the part. Only when it's well off the axis, as a part on it gives no side worth turning to
+		// A hand, foot, or held item is thin seen from the front, so orbit once to its side. Skipped if it's too close to their axis to have one
 		if (_sideViewPending && _host.FramesPart()) {
 			_sideViewPending = false;
 			const float latX = _framingPivotDeltaTo.x;
@@ -994,8 +977,7 @@ namespace Camera
 			}
 		}
 
-		// Framed again while the last framing's still easing out. If that was of something else (a face, then the body), it moves over from the
-		// view shown now, as the new one swapped in part way through would jump
+		// Framed something else (a face, then the body) before the last framing eased out, so move over from the current view instead of jumping
 		if (std::exchange(_framedOver, false) && _framingCamDelta.GetDistance(_framingCamDeltaTo) > FRAMING_PART_MOVE) {
 			const auto shown = [&](const RE::NiPoint3& a_unframed, const RE::NiPoint3& a_framed) {
 				return a_unframed + (a_framed - a_unframed) * _framingBlend;
@@ -1041,7 +1023,7 @@ namespace Camera
 
 		RE::NiPoint3 camBase;
 		GetFramedBase(_originalTranslate, hostPivot, pivot, camBase);
-		// Before the orbit and the moves, which stay as they are, so a kept view starts from here
+		// Before the orbit and moves, so a kept view starts from here
 		_lastOutTranslate = camBase;
 		_lastOutPivot     = pivot;
 		_hasLastOut       = true;
@@ -1057,7 +1039,7 @@ namespace Camera
 		KeepOutOfHead(a_outTranslate, a_outRotate);
 		_cameraDistance          = hostPivot ? a_outTranslate.GetDistance(pivot) : 0.0f;
 
-		// zoomToFocus: zoomed in on a point, speeds go by how far it is, so each step still covers the same share of the way there
+		// zoomToFocus: speeds go by the distance to the focus point while zoomed in on it
 		if (hostPivot && _focus && _focusBlend > 0.0f) {
 			if (const auto focus = _host.GetFocusPoint(*_focus))
 				_cameraDistance = std::lerp(_cameraDistance, a_outTranslate.GetDistance(*focus), _focusBlend);
@@ -1065,7 +1047,7 @@ namespace Camera
 		return true;
 	}
 
-	// The pivot and the camera before the offsets, with the body framing blended in
+	// The pivot and camera before the offsets, with framing blended in
 	void Core::GetFramedBase(const RE::NiPoint3& a_baseTranslate, const std::optional<RE::NiPoint3>& a_hostPivot, RE::NiPoint3& a_pivot, RE::NiPoint3& a_camBase) const
 	{
 		a_pivot   = a_hostPivot.value_or(a_baseTranslate);
@@ -1082,7 +1064,7 @@ namespace Camera
 		}
 	}
 
-	// Where the camera is heading: the view Compose gives once the offsets reach their targets
+	// Where the camera is heading: what Compose() gives once the offsets land
 	bool Core::GetTargetView(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, RE::NiPoint3* a_subject)
 	{
 		RE::NiPoint3  baseTranslate;
@@ -1101,10 +1083,10 @@ namespace Camera
 		return true;
 	}
 
-	// zoomToFocus: the point on the subject nearest the line through the cursor, or through the middle of the screen
+	// zoomToFocus: the point on the subject closest to the cursor, or to the middle of the screen
 	std::optional<FocusPoint> Core::PickFocus(const RE::NiPoint3& a_translate, const RE::NiMatrix3& a_rotate, bool a_atCursor)
 	{
-		// The line as how far across and up it goes for each unit ahead
+		// The aim as a slope: how far across and up for each unit ahead
 		float aimX = 0.0f;
 		float aimZ = 0.0f;
 		if (a_atCursor) {
@@ -1140,7 +1122,7 @@ namespace Camera
 			}
 		}
 
-		// Aimed nowhere near them, e.g. the cursor over a menu's list beside them, the head rather than whichever part's least far off
+		// Not aimed near them, e.g. over a menu's list, so use the head
 		const auto  worldCam = RE::Main::WorldRootCamera();
 		const float within   = worldCam ? FOCUS_NEAR * worldCam->GetRuntimeData2().viewFrustum.fTop : 0.0f;
 		if (best && within > 0.0f && bestMiss > within * within) {
@@ -1150,20 +1132,20 @@ namespace Camera
 		return best;
 	}
 
-	// In when positive, along the line to the subject, as framing puts them off centre and straight ahead would carry them out of frame.
-	// With zoomToFocus, zooming in shifts the camera so the focus point reaches the subject's place on screen; zooming out takes it off
+	// Positive zooms in, towards the subject, as framing can put them off centre. With zoomToFocus, zooming in also shifts the
+	// camera to centre the focus point, and zooming out undoes that
 	void Core::Zoom(float a_amount, bool a_atCursor)
 	{
 		if (a_amount == 0.0f)
 			return;
 
-		// Measured from where the camera's heading before this step
+		// From where the camera's heading, not where it is
 		RE::NiPoint3  translate;
 		RE::NiMatrix3 rotate;
 		RE::NiPoint3  subject;
 		const bool    hasView = GetTargetView(translate, rotate, &subject);
 
-		// Not closer than the head allows, so scrolling on against it doesn't bank a zoom that has to be scrolled back out of
+		// Stop at the head, so scrolling against it doesn't bank up zoom to scroll back out of
 		if (a_amount > 0.0f && hasView) {
 			const auto head = _host.GetFocusPoint(FocusPoint::kHead);
 			if (const float clearance = HeadClearance(); head && clearance > 0.0f) {
@@ -1173,7 +1155,7 @@ namespace Camera
 			}
 		}
 
-		// Where the subject sits on screen, as how far across and up for each unit ahead
+		// Where the subject is on screen, as a slope
 		float aimX = 0.0f;
 		float aimZ = 0.0f;
 		if (hasView) {
@@ -1189,8 +1171,7 @@ namespace Camera
 			_targetCamOffset.z += aimZ * a_step;
 		};
 
-		// Framed, zooming in brings the pivot to the middle of the framing area, where a framed part (FR's hair shot) puts it. Left where
-		// it is, a whole body's head pivot stays up near the top of the frame
+		// Framed, zooming in centres the pivot in the framing area. Otherwise a whole body's head would stay near the top
 		float      goalX    = aimX;
 		float      goalZ    = aimZ;
 		const auto worldCam = RE::Main::WorldRootCamera();
@@ -1245,7 +1226,7 @@ namespace Camera
 			return;
 		}
 
-		// After the step the point sits at the subject's place on screen, plus what's left of how far off it was
+		// After this step, the point is at the subject's spot on screen, plus whatever's left of its offset
 		const float depth   = local.y - a_amount;
 		const float left    = std::max(depth / local.y, 0.0f);
 		const float keep    = left * left;
@@ -1259,7 +1240,7 @@ namespace Camera
 		_focusDepth        += a_amount;
 	}
 
-	// The near plane cuts into a head the camera comes closer to than its radius plus the plane's distance
+	// How close the camera can get before the near plane cuts into the head
 	float Core::HeadClearance()
 	{
 		constexpr float HEAD_CLEARANCE_MARGIN = 2.0f;
@@ -1271,7 +1252,7 @@ namespace Camera
 		return radius + worldCam->GetRuntimeData2().viewFrustum.fNear + HEAD_CLEARANCE_MARGIN;
 	}
 
-	// Pushed straight out from the head, whichever move brought it in
+	// Pushed straight out from the head, whichever move got it there
 	void Core::KeepOutOfHead(RE::NiPoint3& a_translate, const RE::NiMatrix3& a_rotate)
 	{
 		const auto  head      = _host.GetFocusPoint(FocusPoint::kHead);
@@ -1306,14 +1287,13 @@ namespace Camera
 		}
 
 		if (a_framed == _isFramed) {
-			// Already framed: a new area re-frames in place and keeps the offsets, e.g. once a menu's layout can be read, easing over from
-			// where it's framed now, so a menu moving its subject aside glides there
+			// Already framed, so ease to the new area and keep the offsets, e.g. when a menu's layout changes
 			bool changed = a_rect.centreX != _framingRect.centreX || a_rect.centreY != _framingRect.centreY ||
 			               a_rect.halfHeight != _framingRect.halfHeight || a_margin != _framingMargin;
 			if (_isFramed && changed) {
 				_framingRect   = a_rect;
 				_framingMargin = a_margin;
-				// Held, it's taken up when let go
+				// While held, it's picked up on release
 				if (_hasFraming && !_framingHeld)
 					UpdateFraming(_host.GetPivot().value_or(_originalTranslate), true);
 			}
@@ -1324,8 +1304,7 @@ namespace Camera
 		_smoothScrollZoom = 0.0f;
 		ClearFocus();
 
-		// Framing the body eases out the moves so the camera settles on it, and turning it off eases back to them. The orbit stays either
-		// way, so it zooms from where the camera's been turned to rather than winding back round to the front
+		// Framing eases out the player's moves, and turning it off eases back to them. The orbit stays, so the camera doesn't swing around
 		if (_isFramed) {
 			_framingRect   = a_rect;
 			_framingMargin = a_margin;
@@ -1334,7 +1313,7 @@ namespace Camera
 
 			_unframedOffset  = _targetCamOffset;
 			_unframedRotX    = _targetCamRotX;
-			// A kept view keeps its moves too, as easing them away would move the camera
+			// Easing the moves away would move a kept view
 			if (!_keepView) {
 				_targetCamOffset = { 0.0f, 0.0f, 0.0f };
 				_targetCamRotX   = 0.0f;
@@ -1370,7 +1349,7 @@ namespace Camera
 	{
 		CaptureBaseFov();
 		if (_baseFov != 0.0f) {
-			_startFovOffset  = a_fov > 0.0f ? a_fov - _baseFov : 0.0f;  // 0 for the game's
+			_startFovOffset  = a_fov > 0.0f ? a_fov - _baseFov : 0.0f;  // 0 for the player's
 			_targetFovOffset = _startFovOffset;
 		}
 	}
@@ -1410,7 +1389,7 @@ namespace Camera
 		_camRoll       = a_roll;
 		_targetCamRoll = a_roll;
 
-		// A pose without a FOV keeps the current one
+		// No FOV given, so keep the current one
 		CaptureBaseFov();
 		if (a_fov > 0.0f && _baseFov != 0.0f) {
 			fovOffset = a_fov - _baseFov;
@@ -1421,7 +1400,7 @@ namespace Camera
 
 	void Core::SolvePose(const RE::NiPoint3& a_baseTranslate, const RE::NiMatrix3& a_baseRotate, const RE::NiPoint3& a_translate, const RE::NiMatrix3& a_rotate, float a_fov, bool a_easeToStart)
 	{
-		// How the session began is kept, so a reset goes back to its starting FOV and framing rather than to this pose
+		// Reset() should still go back to how the session began, not to this pose
 		const float startFovOffset = _startFovOffset;
 		const bool  startedFramed  = _startedFramed;
 		ClearMotion();
@@ -1430,8 +1409,7 @@ namespace Camera
 		_isFramed       = false;
 		_hasFraming     = false;
 
-		// The orbit turns the base round world Z until its right axis is square to the pose's forward, so pitch and roll about the camera's
-		// own axes make up the rest. Of the two turns that do, the one facing the pose's way
+		// Orbit the base until its right axis is square to the pose's forward. Two angles work, so use the one facing the pose's way
 		const RE::NiPoint3 right   = RightAxis(a_baseRotate);
 		const RE::NiPoint3 forward = ForwardAxis(a_rotate);
 		const float        along   = right.x * forward.x + right.y * forward.y;
@@ -1462,7 +1440,7 @@ namespace Camera
 		_targetCamRoll   = roll;
 		_targetCamOffset = Transposed(MakePitch(pitch)) * (Transposed(turned) * (a_translate - orbited));
 
-		// A pose without a FOV keeps the current one
+		// No FOV given, so keep the current one
 		CaptureBaseFov();
 		if (a_fov > 0.0f && _baseFov != 0.0f)
 			_targetFovOffset = a_fov - _baseFov;
@@ -1472,9 +1450,8 @@ namespace Camera
 		if (!a_easeToStart)
 			return;
 
-		// Shown at the pose, then easing into the session's start: its FOV, the game's unless startFov set one, and with startFramed its
-		// framing, which the pose gives way to as it comes in (FollowHandover). Without framing the camera stays at the pose. The framing is
-		// from the base camera, as a session framed from its start is, so turning it off goes there rather than back to the pose
+		// Starts at the pose, then eases to the session's starting FOV and framing (FollowHandover). Without framing, it stays at the
+		// pose. The framing comes from the base camera, so turning it off goes back there and not to the pose
 		_targetFovOffset = _startFovOffset;
 		if (_startedFramed) {
 			_handover        = Handover{ _camOffset, _camRotZ, _camRotX, _camRoll, _fovOffset };
@@ -1483,8 +1460,7 @@ namespace Camera
 			_targetCamRotX   = 0.0f;
 			_targetCamRoll   = 0.0f;
 			SetBodyFraming(true, _framingRect, _framingMargin);
-			// A session that began framed has its framing landed already (Settle, and Land above), so it's swooped in afresh from the
-			// pose, which would otherwise give way at once
+			// Settle() and Land() finished the framing, so start it over from the pose
 			_framingProgress = _framingBlend = 0.0f;
 		}
 	}
@@ -1494,7 +1470,7 @@ namespace Camera
 		Land();
 		_startedFramed = _isFramed;
 
-		// Framed instantly, so the framing is recalculated over the next few frames while the subject's pose catches up, e.g. after turning to face the camera
+		// Recalculated over the next few frames while the subject's pose catches up, e.g. after turning to face the camera
 		_framingSettleFrames = _isFramed ? FRAMING_SETTLE_FRAMES : 0;
 	}
 
@@ -1511,8 +1487,8 @@ namespace Camera
 		_framedOver      = false;
 	}
 
-	// Every move eased away, as ResetMoves() does, but keeping the framing and the subject: framing measures from the session's own
-	// view, so a new part lands where it's placed only once the orbit, pan, zoom, tilt, roll and FOV are back to it
+	// Like ResetMoves(), but keeps the framing and the subject. Framing is measured from the session's own view, so a new part
+	// only lands in place once the moves are gone
 	void Core::ClearMovesForFraming()
 	{
 		_targetCamOffset  = { 0.0f, 0.0f, 0.0f };
@@ -1530,8 +1506,7 @@ namespace Camera
 		if (!_isFramed)
 			return;
 
-		// Measured afresh next update, which lands at once, or measured now and eased over. Held, an eased one waits for the hold to be
-		// let go, which reframes, so changes made while held are framed together in one move
+		// Instant is measured next update, eased is measured now. While held, it waits, so several changes become one move
 		if (a_instant) {
 			_hasFraming = false;
 		} else if (!_framingHeld) {
@@ -1548,7 +1523,7 @@ namespace Camera
 		_keepView        = a_keep;
 		_keepViewPending = a_keep;
 		_framingAdjust   = {};
-		// The base camera's turn is held while the view's kept, and eased back to after
+		// Hold the base camera's turn while the view's kept
 		if (a_keep && !_framingHeld) {
 			_hasHeldRotate = _hasLastOut;
 			_headFollow    = {};
@@ -1556,7 +1531,7 @@ namespace Camera
 				_heldRotate = _originalRotate;
 		} else if (!a_keep && !_framingHeld) {
 			_heldRotateEase = 0.0f;
-			// Still framed, so it's a move to another framing
+			// Still framed, so ease to the new framing
 			if (_isFramed)
 				EasePartChange();
 		}
@@ -1567,7 +1542,7 @@ namespace Camera
 		if (a_held == _framingHeld)
 			return;
 		_framingHeld = a_held;
-		// A view that's kept already holds its turn, so it's neither taken afresh nor eased back here
+		// A kept view already holds its turn
 		if (a_held) {
 			if (!_keepView)
 				_hasHeldRotate = false;
@@ -1578,8 +1553,7 @@ namespace Camera
 		}
 	}
 
-	// The base camera's turn kept while framing's held or the view's kept, as a base that re-aims for a rebuilt subject (RaceMenu's) would turn the view
-	// out from under it. Eased back to the base's own once let go, as the framing eases onto the subject
+	// Holds the base camera's turn while the framing or view is held, as RaceMenu re-aims its camera when it rebuilds the subject
 	RE::NiMatrix3 Core::HeldRotate(const RE::NiMatrix3& a_baseRotate)
 	{
 		if (_framingHeld || _keepView) {
@@ -1594,7 +1568,7 @@ namespace Camera
 			return a_baseRotate;
 		}
 
-		// Its axes blended and squared up again, which holds for the small turns a re-aim makes
+		// Blends the axes and squares them up again, which is fine for small turns
 		const float  t       = _heldRotateEase * _heldRotateEase * (3.0f - 2.0f * _heldRotateEase);
 		const auto   blend   = [&](const RE::NiPoint3& a_from, const RE::NiPoint3& a_to) { return a_from + (a_to - a_from) * t; };
 		RE::NiPoint3 forward = blend(ForwardAxis(_heldRotate), ForwardAxis(a_baseRotate));

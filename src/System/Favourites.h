@@ -18,7 +18,7 @@ namespace FUCK
 	private:
 		std::string GetPath(const std::string& a_pluginName) const;
 
-		// Map of Plugin Name -> Combo Label, or a plugin's own list name -> Set of EditorIDs, or the list's names
+		// Plugin Name -> Combo Label (or a plugin's own list name) -> Set of EditorIDs (or the list's names)
 		StringMap<StringMap<Set<std::string>>> _favourites;
 		Set<std::string>                       _loadedPlugins;
 	};

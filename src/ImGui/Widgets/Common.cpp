@@ -2,7 +2,7 @@
 
 namespace ImGui::WidgetsDetail
 {
-	// Round rather than floor, so scaled-down borders don't lose up to a whole pixel.
+	// Round instead of floor, so scaled-down borders don't lose up to a whole pixel.
 	// The black outline is three quarters of the coloured border, matching vanilla's buttons
 	void GetBorderThickness(float a_borderSize, float& a_colour, float& a_black)
 	{
@@ -12,8 +12,7 @@ namespace ImGui::WidgetsDetail
 		a_black  = std::max(1.0f, std::round(a_colour * BLACK_RATIO));
 	}
 
-	// A border at least as thick as its rounding leaves the inside corner square, so keep rounding to
-	// twice the border, giving an inner curve about as wide as the border. Zero stays square
+	// If the border's as thick as the rounding, the inside corner ends up square. Keep rounding to at least twice the border. Zero stays square
 	float KeepInnerCurve(float a_rounding)
 	{
 		if (a_rounding <= 0.0f)
@@ -24,7 +23,7 @@ namespace ImGui::WidgetsDetail
 		return std::max(a_rounding, tColor * 2.0f);
 	}
 
-	// Scaled the same way as button rounding, so frames meant to match buttons curve alike at any scale
+	// Scales the same way as button rounding, so they match at any size
 	float GetFrameRounding()
 	{
 		return KeepInnerCurve(GetUserStyleVar(USER_STYLE::kFrameRounding));
@@ -49,23 +48,23 @@ namespace ImGui
 
 		switch (direction) {
 		case IconDirection::kRight:
-			// Normal (>): UVs {0,0} -> {1,1}
+			// Normal (>)
 			drawList->AddImage(reinterpret_cast<ImTextureID>(iconArrow->srView.Get()), p_min, p_max, { 0, 0 }, { 1, 1 }, color);
 			break;
 		case IconDirection::kDown:
-			// Rotate 90 CW (v): UVs {0,1}, {0,0}, {1,0}, {1,1}
+			// Rotate 90 CW (v)
 			drawList->AddImageQuad(reinterpret_cast<ImTextureID>(iconArrow->srView.Get()),
 				p_min, { p_max.x, p_min.y }, p_max, { p_min.x, p_max.y },
 				{ 0, 1 }, { 0, 0 }, { 1, 0 }, { 1, 1 }, color);
 			break;
 		case IconDirection::kLeft:
-			// Mirror Horizontal (<): Swap U {1,0} -> {0,0}
+			// Mirror Horizontal (<)
 			drawList->AddImageQuad(reinterpret_cast<ImTextureID>(iconArrow->srView.Get()),
 				p_min, { p_max.x, p_min.y }, p_max, { p_min.x, p_max.y },
 				{ 1, 0 }, { 0, 0 }, { 0, 1 }, { 1, 1 }, color);
 			break;
 		case IconDirection::kUp:
-			// Rotate 270 CW / 90 CCW (^): UVs {1,0}, {1,1}, {0,1}, {0,0}
+			// Rotate 270 CW / 90 CCW (^)
 			drawList->AddImageQuad(reinterpret_cast<ImTextureID>(iconArrow->srView.Get()),
 				p_min, { p_max.x, p_min.y }, p_max, { p_min.x, p_max.y },
 				{ 1, 0 }, { 1, 1 }, { 0, 1 }, { 0, 0 }, color);
@@ -95,9 +94,9 @@ namespace ImGui
 		ImVec2 min = { std::floor(bb.Min.x), std::floor(bb.Min.y) };
 		ImVec2 max = { std::floor(bb.Max.x), std::floor(bb.Max.y) };
 
-		// Outer Black: Expands strictly outwards
+		// Outer Black: goes outwards
 		float halfB = tBlack * 0.5f;
-		// Inner Colour: Shrinks strictly inwards
+		// Inner Colour: goes inwards
 		float halfC = tColor * 0.5f;
 
 		if (inverted && rounding > 0.0f) {

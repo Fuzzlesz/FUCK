@@ -54,23 +54,23 @@ struct WorkspaceSaveData
 	WindowSaveData           mainWindow;
 	StringMap<int>           toolOrder;
 	StringMap<GroupSaveData> groups;
-	StringMap<std::string>   groupMoves;  // groups the user moved: the path the plugins give, and where it is now
+	StringMap<std::string>   groupMoves;  // groups the user moved: the plugin's path, and where it is now
 };
 
 // ==================================================
 // Workspace
 // ==================================================
 
-// What each workspace file last held, as written or read this session, so a save only writes the files that changed
+// What each file held when last read or written, so only changed files are saved
 static StringMap<std::string> s_workspaceFiles;
 
-// Plugin files that couldn't be read. Left alone, so a typo made by hand isn't wiped out by the next save
+// Plugin files that couldn't be read. Left alone, so a typo made by hand doesn't get the file wiped
 static std::set<std::string> s_unreadablePluginFiles;
 
-// Likewise for the workspace file itself
+// The same, for the workspace file
 static bool s_workspaceUnreadable = false;
 
-// One spelling per file, whichever way its path was put together, so it's tracked under one key
+// Makes sure each file is always tracked under the same path
 static std::string NormalisePath(const fs::path& a_path)
 {
 	return a_path.lexically_normal().string();
@@ -93,7 +93,7 @@ static void WriteJsonIfChanged(const T& a_data, const std::string& a_path)
 		}
 	}
 
-	// Unchanged, and still there (it may have been deleted by hand)
+	// Unchanged, and hasn't been deleted by hand
 	if (auto it = s_workspaceFiles.find(a_path); it != s_workspaceFiles.end() && it->second == buffer && fs::exists(a_path))
 		return;
 
@@ -106,7 +106,7 @@ static void WriteJsonIfChanged(const T& a_data, const std::string& a_path)
 	s_workspaceFiles[a_path] = std::move(buffer);
 }
 
-// Scaled for the screen, and widened for a font whose text runs wider than the built-in typeface's
+// Scaled for the screen, and widened for fonts wider than the built-in one
 void FUCKMan::ApplyDefaultWindow()
 {
 	const float scale = ImGui::Renderer::GetResolutionScale();
@@ -122,7 +122,7 @@ void FUCKMan::LoadWorkspace()
 	float scale            = ImGui::Renderer::GetResolutionScale();
 	bool  mainWindowLoaded = false;
 
-	// Load global workspace settings. (Main Window, Groups & Tool Order)
+	// Load global workspace settings (Main Window, Groups & Tool Order)
 	std::string workspacePath = NormalisePath(Settings::GetSingleton()->GetWorkspacePath());
 	if (fs::exists(workspacePath)) {
 		WorkspaceSaveData sd;
@@ -130,7 +130,7 @@ void FUCKMan::LoadWorkspace()
 		if (auto err = glz::read_file_json(sd, workspacePath, wBuffer); !err) {
 			s_workspaceFiles[workspacePath] = wBuffer;
 
-			// Apply Main Window state. No place saved means it was still at its default
+			// Apply Main Window state. No saved position means it's at its default
 			_isCollapsed = sd.mainWindow.collapsed;
 			if (sd.mainWindow.x != -1.0f && sd.mainWindow.y != -1.0f) {
 				_cfg.windowPos  = { sd.mainWindow.x * scale, sd.mainWindow.y * scale };
@@ -146,7 +146,7 @@ void FUCKMan::LoadWorkspace()
 				_toolOverrides[k].sortOrder = v;
 			}
 			for (const auto& [k, v] : sd.groups) {
-				// Saved before groups could nest, or typed by hand, so tidied to match the paths they're looked up by
+				// Older files and manual edits may not have normalised paths
 				auto& over        = _groupOverrides[Sidebar::NormaliseGroupPath(k)];
 				over.isFavourited = v.bFavourited;
 				over.customName   = v.sName;
@@ -170,7 +170,7 @@ void FUCKMan::LoadWorkspace()
 		_lastSavedSize = _cfg.windowSize;
 	}
 
-	// Load per-plugin tool states and window geometries.
+	// Load per-plugin tool states and window geometries
 	std::string toolsPath = Settings::GetSingleton()->GetToolsPath();
 	if (fs::exists(toolsPath)) {
 		for (const auto& entry : fs::directory_iterator(toolsPath)) {
@@ -225,7 +225,7 @@ void FUCKMan::SaveWorkspace()
 
 void FUCKMan::FlushWorkspace(bool a_force)
 {
-	// Never before it's loaded, or the defaults would be written over what's saved
+	// Never before it's loaded, or the defaults would overwrite the saved file
 	if (!_workspaceDirty || !_workspaceLoaded)
 		return;
 
@@ -241,7 +241,7 @@ void FUCKMan::WriteWorkspace()
 	WorkspaceSaveData         sd;
 	StringMap<PluginSaveData> pdMap;
 
-	// Distribute Tool Overrides. Only what differs from the defaults is kept
+	// Distribute Tool Overrides. Only saves what differs from the defaults
 	for (const auto& [key, over] : _toolOverrides) {
 		auto pipe = key.find('|');
 		if (pipe != std::string::npos) {
@@ -285,7 +285,7 @@ void FUCKMan::WriteWorkspace()
 	if (scale < 0.1f)
 		scale = 1.0f;  // Safety clamp
 
-	// Left unsaved while it's at its default, so the default is worked out afresh next time, for whatever font is loaded then
+	// Not saved at its default, so it can adjust if the font changes
 	if (!_windowIsDefault) {
 		sd.mainWindow.x = _cfg.windowPos.x / scale;
 		sd.mainWindow.y = _cfg.windowPos.y / scale;
@@ -311,14 +311,14 @@ void FUCKMan::WriteWorkspace()
 			}
 		}
 
-		// Nothing the user changed, so nothing to keep. The window follows its defaults
+		// The user hasn't changed anything, so there's nothing to save
 		const bool hasPos  = st.hasLoadedPos;
 		const bool hasSize = st.size.x >= 0.0f && st.size.y >= 0.0f;
 		const bool hasEdit = std::abs(st.scale - 1.0f) > 0.001f || std::abs(st.rotation) > 0.001f;
 		if (!hasPos && !hasSize && !st.isCollapsed && !hasEdit)
 			continue;
 
-		// A window from a plugin that isn't loaded this session keeps what it had, untouched
+		// The window's plugin isn't loaded, so keep what it had
 		if (!registered) {
 			WindowSaveData wd;
 			wd.x         = hasPos ? st.pos.x / scale : -1.0f;
@@ -340,7 +340,7 @@ void FUCKMan::WriteWorkspace()
 		const bool isNoMove      = flags & FUCK::WindowFlags::kNoMove;
 		const bool isFixedSize   = (flags & FUCK::WindowFlags::kNoResize) || (flags & FUCK::WindowFlags::kAutoResize);
 
-		// Editable widgets only save what the user changed, so an untouched one keeps following its default
+		// Only save editable widgets the user has changed, so the rest keep following their defaults
 		if (isEditable) {
 			if (!st.IsLayoutModified())
 				continue;
@@ -367,7 +367,7 @@ void FUCKMan::WriteWorkspace()
 		wd.h         = (hasSize && !isFixedSize) ? st.size.y / scale : -1.0f;
 		wd.collapsed = !isUndecorated && st.isCollapsed;
 
-		// Its size alone doesn't count when the window sizes itself
+		// Size alone doesn't count, as the window may size itself
 		if (!hasPos && wd.w < 0.0f && !wd.collapsed)
 			continue;
 
@@ -390,8 +390,7 @@ void FUCKMan::WriteWorkspace()
 		WriteJsonIfChanged(pd, NormalisePath(fs::path(toolsPath) / (plugin + ".json")));
 	}
 
-	// A plugin whose settings are all back to default has nothing left to keep, so its file goes.
-	// Otherwise a reset name or group would come back from the old file next session
+	// Everything's back to default, so delete the plugin's file. Otherwise reset names and groups would come back next session
 	std::error_code ec;
 	for (const auto& entry : fs::directory_iterator(toolsPath, ec)) {
 		if (entry.path().extension() != ".json")

@@ -114,7 +114,7 @@ namespace ImGui
 
 			float windowRounding{ 0.0f };
 			float frameRounding{ 0.0f };
-			bool  invertCorners{ false };  // turns inwards the corners of everything FUCK draws itself that can be rounded
+			bool  invertCorners{ false };  // for everything FUCK draws itself that has rounding
 			float buttonRounding{ 9.0f };
 			float popupRounding{ 0.0f };
 			float scrollbarRounding{ 0.0f };

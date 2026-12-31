@@ -54,7 +54,6 @@ void ThemeEditorWindow::Draw()
 		FUCK::InputText("$FUCK_Styles_PresetName"_T, presetNameBuf, 64);
 		FUCK::Spacing();
 
-		// Save Button
 		if (FUCK::Button("$FUCK_Styles_Save"_T)) {
 			if (presetNameBuf[0] != '\0') {
 				style->SavePreset(presetNameBuf);
@@ -63,7 +62,6 @@ void ThemeEditorWindow::Draw()
 			}
 		}
 
-		// Reload Button
 		FUCK::SameLine();
 		if (FUCK::Button("$FUCK_Styles_Reload"_T)) {
 			if (presetNameBuf[0] != '\0' && !lastSeenPreset.empty()) {
@@ -75,7 +73,6 @@ void ThemeEditorWindow::Draw()
 			}
 		}
 
-		// Delete Button
 		FUCK::SameLine();
 		FUCK::Dummy(ImVec2(20.0f, 0.0f));
 		FUCK::SameLine();
@@ -184,7 +181,7 @@ void ThemeEditorWindow::Draw()
 		if (FUCK::DragFloat2("$FUCK_Styles_LabelAlign"_T, &style->user.labelAlign.x, 0.01f, 0.0f, 1.0f, "%.2f"))
 			style->RefreshStyle();
 
-		// Read live by the buttons and tabs, so needs no refresh
+		// Read live by the buttons and tabs, so no refresh needed
 		FUCK::DragFloat2("$FUCK_Styles_ButtonTextOffset"_T, &style->user.buttonTextOffset.x, 0.1f, -10.0f, 10.0f, "%.1f");
 
 		FUCK::Header("$FUCK_Styles_Borders"_T);

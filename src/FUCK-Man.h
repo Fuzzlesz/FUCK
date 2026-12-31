@@ -58,7 +58,7 @@ public:
 		int         sortOrder    = 0;
 	};
 
-	// Keyed by the group's full path, so each nested level has its own
+	// Keyed by full path, so each nested group has its own
 	struct GroupOverrideState
 	{
 		bool        isFavourited = false;
@@ -72,24 +72,23 @@ public:
 
 	const Sidebar::ToolLayout& GetToolLayout();  // rebuilds first, if anything changed
 	void                       MarkLayoutDirty() { _layoutDirty = true; }
-	void                       OnOverridesChanged() { MarkLayoutDirty(); SaveWorkspace(); }  // after any change to a tool's or group's overrides
+	void                       OnOverridesChanged() { MarkLayoutDirty(); SaveWorkspace(); }  // call after changing any overrides
 	const std::string&         GetToolKey(FUCK::ITool* a_tool);
 	const std::string&         GetToolLabel(FUCK::ITool* a_tool);
-	int                        GetEntryOrder(const Sidebar::Entry& a_entry);  // its own order, or its baseline
+	int                        GetEntryOrder(const Sidebar::Entry& a_entry);  // the user's order, or its default
 
-	// Moves a tool into a group. a_index places it among everything at that level, groups and tools together,
-	// counted without the tool itself (past the end = last). Only the orders that need to change are written
+	// Moves a tool into a group, at a_index among the groups and tools at that level (not counting itself, past the end = last).
+	// Only writes the orders that need to change
 	void MoveTool(FUCK::ITool* a_tool, const std::string& a_group, std::size_t a_index);
-	// Moves a group among everything at its level, the same way
+	// The same, for a group among its own level
 	void MoveGroup(const std::string& a_path, std::size_t a_index);
-	// Moves a group, and everything in it, into another group ("" for the top level), at a_index among what's there.
-	// Its tools are given the new path, and its names, favourites and orders go with it. Returns false if it can't go there
+	// Moves a group and everything in it into another ("" for the top level), at a_index.
+	// Names, favourites, and orders go with it. Returns false if it can't go there
 	bool MoveGroupInto(const std::string& a_path, const std::string& a_parent, std::size_t a_index);
-	// Whether a group can be moved into another: not into itself or anything in it, not where it already is,
-	// and not so deep that something in it would pass the depth limit
+	// False if it's going into itself or its own subgroups, it's already there, or something would end up nested too deep
 	bool CanMoveGroupInto(const std::string& a_path, const std::string& a_parent);
-	// Sets the group a tool goes in, stored relative to its own group (after any group moves). It takes its default place there.
-	// Doesn't renumber the groups it leaves and joins, so for a move the user makes, use MoveTool, which does
+	// Sets a tool's group, relative to its own group after any group moves. It goes in its default place, and nothing's renumbered.
+	// For moves the user makes, use MoveTool
 	void SetToolGroup(FUCK::ITool* a_tool, const std::string& a_group);
 
 	friend class SettingsTool;
@@ -101,38 +100,33 @@ public:
 	void RegisterTool(FUCK::ITool* tool);
 	void RegisterWindow(FUCK::IWindow* window);
 	void UnregisterWindow(FUCK::IWindow* window);
-	void RefreshTools();  // a plugin's tools changed their names, groups or visibility. Safe from any thread
+	void RefreshTools();  // a plugin's tools changed name, group, or visibility. Safe from any thread
 
 	// --- Rendering & Input ---
 	bool ShouldRender() const;
-	// True when something needs the VR helper's exclusive-focus panel: the
-	// main menu, or any open window that isn't kPassInputToGame.
+	// Whether anything needs the VR helper's exclusive-focus panel: the main menu, or any open window without kPassInputToGame
 	bool ShouldRenderExclusive() const;
-	// True when any kPassInputToGame window is open — these render on their
-	// own always-on VR HUD panel, independent of whether the main menu or
-	// other windows are also open (see ShouldRenderExclusive).
+	// Whether any kPassInputToGame window is open. These have their own always-on HUD panel in VR, separate from the exclusive one
 	bool ShouldRenderPassthrough() const;
-	// a_passthroughOnly draws just the open kPassInputToGame windows (used for
-	// the VR HUD panel); the main menu, tool overlays, and other windows are
-	// skipped since they belong on the exclusive-focus panel instead.
+	// a_passthroughOnly draws just the kPassInputToGame windows, for the VR HUD panel. Everything else goes on the exclusive panel
 	void Draw(bool a_passthroughOnly = false);
 	void DrawClosingWindows(ImDrawData* a_drawData);  // kFadeIn windows fading out, after Render()
 	bool ProcessAsyncInput(const RE::InputEvent* const* a_event);
 
 	// --- State Queries ---
 	bool IsInputBlocked(bool a_includeCamera = true) const;
-	// As IsInputBlocked(), leaving out windows that are kPassKeyboardToGame.
+	// The same, but ignores kPassKeyboardToGame windows
 	bool IsKeyboardBlocked() const;
 
-	// Applies pause, HUD and blur requests now, for changes made while nothing FUCK draws may be open
+	// Applies pause, HUD, and blur requests now, in case nothing FUCK draws is open to do it
 	void RefreshGameState() { UpdateGameState(); }
 	bool IsCursorForced() const;
 	bool IsIgnoringUserScale() const { return _isIgnoringUserScale; }
 	bool HasWindowWithFlag(FUCK::WindowFlags a_flag) const;
 	bool IsOpen() const { return _isOpen; }
-	// Opened with the console already up, so the menu has the input until it shuts or the console is opened again over it
+	// Opened with the console already up, so the menu gets the input until the console closes or reopens
 	bool IsOverConsole() const { return _isOpen && _overConsole; }
-	// Whether a key press is the open menu's, rather than the plugin window's being drawn
+	// Whether a key press belongs to the open menu, not the plugin window being drawn
 	bool IsMenuKey(ImGuiKey a_key) const;
 	bool IsGameHUDHidden() const { return _isGameHUDHidden.load(); }  // the game's own HUD, see RefreshGameHUDState()
 
@@ -145,7 +139,7 @@ public:
 	void Open();
 	void Close();
 	void Toggle();
-	bool OpenTool(const char* a_pluginName, const char* a_toolName);  // Opens on a tool, or changes to it if already open
+	bool OpenTool(const char* a_pluginName, const char* a_toolName);  // Opens on a tool, or switches to it if already open
 
 	// --- Settings & State ---
 	void LoadSettings(const CSimpleIniA& a_ini);
@@ -153,9 +147,8 @@ public:
 	void ResetSettings();
 
 	void LoadWorkspace();
-	void ApplyDefaultWindow();  // The main window's default place and size, for the screen and the font
-	// Asks for the workspace to be written. The write waits until nothing has asked for half a second, or the menu
-	// closes, so a burst of changes is one write. Files whose contents haven't changed aren't written at all
+	void ApplyDefaultWindow();  // The main window's default position and size, for the screen and font
+	// Asks for the workspace to be saved, after half a second without changes or when the menu closes. Only writes changed files
 	void SaveWorkspace();
 	void FlushWorkspace(bool a_force = false);
 
@@ -164,13 +157,12 @@ public:
 
 	float GetActiveScale() const { return _activeScale; }
 
-	// kEditable windows: scale and rotation of the window being drawn
+	// kEditable: scale and rotation of the window being drawn
 	float GetCurrentWindowScale() const;
 	float GetCurrentWindowRotation() const;
 	float GetUserScale() const { return _cfg.userScale; }
 
-	// Ctrl + Scroll over the main window, and Ctrl with + or - while it's open, step the UI scale, and Ctrl + 0 puts it back. Taken
-	// from the input thread, rather than reaching ImGui as a scroll or a key
+	// UI scale: Ctrl + Scroll over the main window, or Ctrl and +, -, or 0. Taken on the input thread, so ImGui never sees them
 	bool TakeScaleWheel(float a_wheel);
 	bool TakeScaleKey(KEY a_key);
 	void SetCurrentFont(const std::string& a_font);
@@ -224,7 +216,7 @@ public:
 		std::erase_if(_settingsListeners, [userdata](const SettingsListenerEntry& e) { return e.userdata == userdata; });
 	}
 
-	// After a plugin's INI or keybinds are saved, by it or another plugin (savedBy, nullptr when unknown)
+	// After a plugin's INI or keybinds are saved. savedBy is nullptr when unknown
 	void DispatchSettingsSaved(const char* pluginName, const char* savedBy, bool keybinds)
 	{
 		// Copy so listeners can safely remove themselves during the callback
@@ -278,7 +270,7 @@ protected:
 	EventResult ProcessEvent(const RE::MenuOpenCloseEvent* a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override;
 
 private:
-	// Sizes for the chrome and content, worked out at the top of each Draw()
+	// Chrome and content sizes, recalculated each Draw()
 	struct LayoutMetrics
 	{
 		float  uiScale;
@@ -332,9 +324,9 @@ private:
 	std::mutex                  _pendingLock;
 	std::vector<PendingCommand> _pendingCommands;
 
-	// From OpenTool(), taken as the menu opens or before its next frame, as the tool being drawn may be the one asking
+	// From OpenTool(). Applied as the menu opens or before its next frame, as the current tool may be the one asking
 	std::atomic<FUCK::ITool*> _requestedTool = nullptr;
-	FUCK::ITool*              _revealedTool  = nullptr;  // The tool it opened on, for the sidebar to bring into view
+	FUCK::ITool*              _revealedTool  = nullptr;  // The tool it opened on, for the sidebar to scroll to
 
 	// A copy of _windows for EnumerateHUDWidgets(), which other threads call
 	std::mutex                  _snapshotLock;
@@ -385,7 +377,7 @@ private:
 	StringMap<ToolOverrideState>  _toolOverrides;
 	StringMap<GroupOverrideState> _groupOverrides;
 
-	void SelectTool(FUCK::ITool* a_tool);  // Changes the open menu to a tool
+	void SelectTool(FUCK::ITool* a_tool);
 
 	FUCK::ITool* _activeTool      = nullptr;
 	bool         _isOpen          = false;
@@ -397,11 +389,10 @@ private:
 	Sidebar::ToolLayout _layout;
 	bool                _layoutDirty = true;
 
-	// Groups moved into other groups (old path, new path), for the sidebar to carry their open state across
+	// Groups moved into others (old path, new path), so the sidebar can keep them open
 	std::vector<std::pair<std::string, std::string>> _movedGroups;
 
-	// Saved: groups the user has moved, from the path the plugins give them to where they are now. A plugin's tools,
-	// including ones it adds after the move, follow their group there
+	// Saved: where the user has moved groups, by the path plugins give them. Tools added later follow their group too
 	StringMap<std::string> _groupMoves;
 
 	bool                                  _workspaceDirty = false;
@@ -416,14 +407,14 @@ private:
 	bool _isHudHidden      = false;
 	bool _isVanityBlocked  = false;
 
-	// Whether the game has hidden its own HUD. Read from the HUD's mode on the UI thread, see RefreshGameHUDState()
+	// Read from the HUD's mode on the UI thread, see RefreshGameHUDState()
 	std::atomic<bool> _isGameHUDHidden{ false };
 	std::atomic<bool> _hudReadQueued{ false };
 
 	// API Driven Overrides
 	bool _apiHardPause     = false;
 	bool _apiSoftPause     = false;
-	Set<std::string> _apiVanityBlockers;  // API v8's, beside v7's single switches
+	Set<std::string> _apiVanityBlockers;  // API v8's, on top of v7's single switches
 	Set<std::string> _apiHardPausers;
 	Set<std::string> _apiSoftPausers;
 	bool _forceCursor      = false;
@@ -431,19 +422,19 @@ private:
 
 	// Config / Settings State
 	FUCKConfig _cfg;
-	FUCKConfig _def;  // defaults
+	FUCKConfig _def;
 
 	float _activeScale         = 1.0f;
 	bool  _isIgnoringUserScale = false;
 
 	// Window Metrics
 	bool   _pendingWindowRestore = false;
-	bool   _windowIsDefault      = false;  // not moved or resized since the default was applied, so it follows a later font
-	float  _defaultWidthScale    = 0.0f;   // the font's width scale it was applied for
+	bool   _windowIsDefault      = false;  // not moved or resized since the default was applied, so it adjusts if the font changes
+	float  _defaultWidthScale    = 0.0f;   // the font's width scale at the time
 
-	std::atomic<bool> _mainHovered{ false };  // the main window, as last drawn
-	std::atomic<int>  _scaleSteps{ 0 };       // UI scale steps not yet applied
-	std::atomic<bool> _scaleReset{ false };   // and Ctrl + 0
+	std::atomic<bool> _mainHovered{ false };  // as last drawn
+	std::atomic<int>  _scaleSteps{ 0 };       // not yet applied
+	std::atomic<bool> _scaleReset{ false };   // Ctrl + 0
 
 	ImVec2 _lastSavedPos{ 0.0f, 0.0f };
 	ImVec2 _lastSavedSize{ 0.0f, 0.0f };

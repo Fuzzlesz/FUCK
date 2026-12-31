@@ -57,7 +57,7 @@ namespace Sidebar
 		seps.push_back(a_path.size());
 
 		for (std::size_t sep : seps) {
-			// Stray colons at a level's ends go too, as in "A:::B" there's no telling which level the third one belongs to
+			// Drop stray colons too, as there's no telling which level the third one in "A:::B" belongs to
 			std::string_view level = Trim(a_path.substr(start, sep - start));
 			while (!level.empty() && (level.front() == ':' || std::isspace(static_cast<unsigned char>(level.front()))))
 				level.remove_prefix(1);
@@ -82,7 +82,7 @@ namespace Sidebar
 	}
 
 	// Trims each level and drops empty ones, so "A :: B::" and "A::B" are the same group.
-	// Levels past kMaxGroupDepth are folded into the last one, keeping their names: "A::B::C::D::E" ends in a group "D / E"
+	// Levels past kMaxGroupDepth are folded into the last one, so "A::B::C::D::E" ends in a group "D / E"
 	std::string NormaliseGroupPath(std::string_view a_path)
 	{
 		auto levels = SplitGroupPath(a_path);
@@ -133,7 +133,7 @@ namespace Sidebar
 		return a_path.size() == a_group.size() || a_path.substr(a_group.size(), kGroupSeparator.size()) == kGroupSeparator;
 	}
 
-	// Looks each level up again rather than holding references, as inserting can move the map's entries
+	// Looks each level up again instead of holding references, as inserting can move the map's entries
 	void AddToGroupTree(GroupTree& a_tree, const std::string& a_path, FUCK::ITool* a_tool)
 	{
 		if (a_tree.find(std::string()) == a_tree.end())
@@ -154,7 +154,7 @@ namespace Sidebar
 
 namespace
 {
-	// An order between two neighbours, or none when there's no room left between them
+	// An order between two neighbours, or nullopt if there's no room left
 	std::optional<int> OrderBetween(std::optional<int> a_prev, std::optional<int> a_next)
 	{
 		long long between = 0;
@@ -169,7 +169,7 @@ namespace
 		else
 			return std::nullopt;
 
-		// 0 means no order of its own
+		// 0 means it uses the default order
 		if (between == 0 || between < std::numeric_limits<int>::min() / 2 || between > std::numeric_limits<int>::max() / 2)
 			return std::nullopt;
 		return static_cast<int>(between);
@@ -182,7 +182,7 @@ namespace
 
 std::string FUCKMan::GetToolGroup(FUCK::ITool* a_tool)
 {
-	// Looked up directly, not through GetToolKey(), which would rebuild the layout this is called from
+	// Don't use GetToolKey() here, as it rebuilds the layout this is called from
 	auto it = _toolOverrides.find(std::format("{}|{}", a_tool->PluginName(), a_tool->Name()));
 	if (it != _toolOverrides.end() && !it->second.customGroup.empty()) {
 		if (it->second.customGroup == "##ROOT")
@@ -192,13 +192,13 @@ std::string FUCKMan::GetToolGroup(FUCK::ITool* a_tool)
 	return GetNativeGroup(a_tool);
 }
 
-// The group the tool asks for, followed to wherever the user has since moved it
+// The group the tool asks for, or wherever the user moved it
 std::string FUCKMan::GetNativeGroup(FUCK::ITool* a_tool)
 {
 	return ApplyGroupMoves(Sidebar::NormaliseGroupPath(a_tool->Group() ? a_tool->Group() : ""));
 }
 
-// Where a group is now, after the user's moves. The longest moved path it's in decides
+// Where a group is after the user's moves. The longest matching path wins
 std::string FUCKMan::ApplyGroupMoves(const std::string& a_path) const
 {
 	const std::string* bestFrom = nullptr;
@@ -209,7 +209,7 @@ std::string FUCKMan::ApplyGroupMoves(const std::string& a_path) const
 			bestTo   = &to;
 		}
 	}
-	// Normalised, as a plugin may have added levels below a group that was moved deep, which would pass the depth limit
+	// Normalise again, as the move may have pushed it past the depth limit
 	return bestFrom ? Sidebar::NormaliseGroupPath(*bestTo + a_path.substr(bestFrom->size())) : a_path;
 }
 
@@ -238,7 +238,7 @@ const std::string& FUCKMan::GetToolKey(FUCK::ITool* a_tool)
 	if (auto it = layout.keys.find(a_tool); it != layout.keys.end())
 		return it->second;
 
-	// Not in the layout, as its ShowInSidebar() is false. The reference is only good until the next call
+	// Not in the layout, as its ShowInSidebar() is false. The reference is only valid until the next call
 	static std::string s_key;
 	s_key = std::format("{}|{}", a_tool->PluginName(), a_tool->Name());
 	return s_key;
@@ -256,7 +256,7 @@ const std::string& FUCKMan::GetToolLabel(FUCK::ITool* a_tool)
 	return s_label;
 }
 
-// Reads the layout as it stands, without rebuilding, as the rebuild itself sorts with it
+// Doesn't rebuild the layout, as the rebuild itself sorts with this
 int FUCKMan::GetEntryOrder(const Sidebar::Entry& a_entry)
 {
 	if (a_entry.tool) {
@@ -274,8 +274,7 @@ int FUCKMan::GetEntryOrder(const Sidebar::Entry& a_entry)
 	return base != _layout.groupBaseline.end() ? base->second : 0;
 }
 
-// Where each entry sits with no order of its own. At the top level that's alphabetical, groups and tools together.
-// Inside a group it's registration order, a nested group counting from its earliest tool
+// The default order. Alphabetical at the top level, registration order inside groups. Nested groups go by their earliest tool
 Sidebar::LevelBaselines FUCKMan::ComputeLevelBaselines(const std::string& a_level, const std::vector<Sidebar::Entry>& a_entries)
 {
 	struct Item
@@ -306,7 +305,7 @@ Sidebar::LevelBaselines FUCKMan::ComputeLevelBaselines(const std::string& a_leve
 		std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
 			if (int cmp = _stricmp(a.name.c_str(), b.name.c_str()); cmp != 0)
 				return cmp < 0;
-			return a.registration < b.registration;  // same name, so whichever registered first
+			return a.registration < b.registration;  // same name, so go by registration
 		});
 	} else {
 		std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
@@ -350,7 +349,7 @@ void FUCKMan::RebuildToolLayout()
 		std::string group = GetToolGroup(t);
 		Sidebar::AddToGroupTree(layout.tree, group, t);
 
-		// Each group the tool sits in, nested or not, counts from its earliest tool
+		// Every group a tool's in, nested or not, goes by its earliest tool
 		for (const auto& level : Sidebar::GetGroupPrefixes(group)) {
 			if (auto reg = layout.groupRegistration.find(level); reg == layout.groupRegistration.end())
 				layout.groupRegistration[level] = i;
@@ -363,7 +362,7 @@ void FUCKMan::RebuildToolLayout()
 
 	_layout = std::move(layout);
 
-	// Each level's groups and tools together, and where each sits by default
+	// Each level's groups and tools, with their default order
 	for (auto& [path, node] : _layout.tree) {
 		node.entries.clear();
 		for (const auto& g : node.groups)
@@ -378,7 +377,7 @@ void FUCKMan::RebuildToolLayout()
 			_layout.groupBaseline[g] = order;
 	}
 
-	// Then each level sorted by effective order. Baselines are unique within a level, so they settle any tie
+	// Sort each level. Defaults are unique within a level, so they settle any ties
 	for (auto& [path, node] : _layout.tree) {
 		auto baselineOf = [&](const Sidebar::Entry& e) {
 			if (e.tool) {
@@ -411,7 +410,7 @@ void FUCKMan::RebuildToolLayout()
 void FUCKMan::SetEntryOrder(const Sidebar::Entry& a_entry, int a_order)
 {
 	if (a_entry.tool) {
-		// Looked up without rebuilding the layout, which may be marked out of date partway through a move
+		// Don't rebuild the layout here, as it may be out of date partway through a move
 		auto key = _layout.keys.find(a_entry.tool);
 		_toolOverrides[key != _layout.keys.end() ? key->second : std::format("{}|{}", a_entry.tool->PluginName(), a_entry.tool->Name())].sortOrder = a_order;
 	} else {
@@ -419,8 +418,7 @@ void FUCKMan::SetEntryOrder(const Sidebar::Entry& a_entry, int a_order)
 	}
 }
 
-// Gives a level its order, step by step. An entry landing where it would sit anyway keeps no order of its own,
-// so only the ones that actually moved are written
+// Renumbers a level. Entries that end up where they'd be anyway go back to the default order, so only the moved ones are saved
 void FUCKMan::RenumberLevel(const std::vector<Sidebar::Entry>& a_entries, const Sidebar::LevelBaselines& a_baselines)
 {
 	for (std::size_t i = 0; i < a_entries.size(); ++i) {
@@ -429,7 +427,7 @@ void FUCKMan::RenumberLevel(const std::vector<Sidebar::Entry>& a_entries, const 
 	}
 }
 
-// Moves an entry within its own level. Usually only the moved entry takes an order, between its new neighbours
+// Moves an entry within its level. Usually only the moved entry needs a new order
 void FUCKMan::PlaceInLevel(const std::string& a_level, const Sidebar::Entry& a_entry, std::size_t a_index)
 {
 	const auto& layout = GetToolLayout();
@@ -475,7 +473,7 @@ void FUCKMan::SetToolGroup(FUCK::ITool* a_tool, const std::string& a_group)
 		over.customGroup = target;
 	}
 
-	// Its order belonged to the old group, so it starts at its usual place in the new one
+	// Its order was for the old group, so go back to the default
 	over.sortOrder = 0;
 	OnOverridesChanged();
 }
@@ -494,10 +492,8 @@ void FUCKMan::MoveTool(FUCK::ITool* a_tool, const std::string& a_group, std::siz
 		return;
 	}
 
-	// Changing group can shift where things sit by default well past the two groups: a nested group sits where its
-	// earliest tool was registered, a group can appear or empty out, and the top level is alphabetical. So the order
-	// every level shows now is noted, the move is made, and any level that would change is given back the order it
-	// showed, with the tool in its new place
+	// Changing groups can shift the default order in other levels too, e.g. a nested group moves if its earliest tool left. So note
+	// the order every level shows now, make the move, then restore any that changed
 	StringMap<std::vector<Sidebar::Entry>> shown;
 	for (const auto& [path, node] : layout.tree)
 		shown[path] = node.entries;
@@ -516,8 +512,7 @@ void FUCKMan::MoveTool(FUCK::ITool* a_tool, const std::string& a_group, std::siz
 	OnOverridesChanged();
 }
 
-// After a change that rebuilt the layout, gives back each level the order it showed before (a_shown, already updated
-// for the change), where the new defaults would otherwise shuffle it. A level that's new takes its default order
+// Restores each level's order after a rebuild, where the new defaults would've shuffled it. New levels use the default
 void FUCKMan::KeepShownOrder(const StringMap<std::vector<Sidebar::Entry>>& a_shown)
 {
 	for (const auto& [path, node] : _layout.tree) {
@@ -525,7 +520,7 @@ void FUCKMan::KeepShownOrder(const StringMap<std::vector<Sidebar::Entry>>& a_sho
 		if (it == a_shown.end())
 			continue;
 
-		// The order it showed, less anything no longer here, plus anything new here (a group the change made) where the rebuild put it
+		// The old order, minus anything that's gone, plus anything new where the rebuild put it
 		std::vector<Sidebar::Entry> wanted;
 		for (const auto& e : it->second) {
 			const bool here  = std::find(node.entries.begin(), node.entries.end(), e) != node.entries.end();
@@ -557,7 +552,7 @@ bool FUCKMan::CanMoveGroupInto(const std::string& a_path, const std::string& a_p
 	if (a_path.empty() || parent == Sidebar::GetGroupParent(a_path) || Sidebar::IsInGroup(parent, a_path))
 		return false;
 
-	// How many levels the group's contents reach below it
+	// How deep the group's own contents go
 	int reach = 0;
 	for (const auto& [path, node] : layout.tree) {
 		if (Sidebar::IsInGroup(path, a_path))
@@ -577,12 +572,12 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 	const std::string parent  = Sidebar::NormaliseGroupPath(a_parent);
 	const std::string newPath = parent.empty() ? Sidebar::GetGroupLeaf(a_path) : parent + std::string(Sidebar::kGroupSeparator) + Sidebar::GetGroupLeaf(a_path);
 
-	// A path in the moved group, as it'll be once it's moved. Anything else is left as it is
+	// A path's new location, if it's in the moved group
 	auto moved = [&](const std::string& a_old) {
 		return Sidebar::IsInGroup(a_old, a_path) ? newPath + a_old.substr(a_path.size()) : a_old;
 	};
 
-	// The order every level shows now, under the paths they'll have. If a group of the same name is already there, the two merge
+	// The order every level shows now, by their new paths. A group with the same name gets merged
 	StringMap<std::vector<Sidebar::Entry>> shown;
 	for (const auto& [path, node] : layout.tree) {
 		auto& list = shown[moved(path)];
@@ -595,7 +590,7 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 
 	const Sidebar::Entry me{ nullptr, newPath };
 	std::erase(shown[Sidebar::GetGroupParent(a_path)], me);
-	// a_index counts a same-named group already there, so if that's before the drop point, the index drops by one
+	// a_index counts a group with the same name that's already there, so drop it by one if that's before the drop point
 	auto& dest = shown[parent];
 	if (auto it = std::find(dest.begin(), dest.end(), me); it != dest.end()) {
 		if (static_cast<std::size_t>(it - dest.begin()) < a_index)
@@ -605,9 +600,8 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 	a_index = std::min(a_index, dest.size());
 	dest.insert(dest.begin() + static_cast<std::ptrdiff_t>(a_index), me);
 
-	// Remembered, so tools a plugin adds later, or that come back with a plugin that wasn't loaded, follow the group.
-	// Moves are keyed by the paths plugins give, so collect every one that leads here now: a tool's group or one above
-	// it, an earlier move's own path, or a path under an earlier move. A group made only by hand has none
+	// Save the move, so tools added later or from unloaded plugins follow the group. Moves are keyed by the plugins' own paths, so
+	// collect every one that leads here. Groups made by hand don't have any
 	std::vector<std::string> sources;
 	auto                     addSource = [&](const std::string& a_source) {
         if (!a_source.empty() && ApplyGroupMoves(a_source) == a_path && std::find(sources.begin(), sources.end(), a_source) == sources.end())
@@ -623,7 +617,7 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 			addSource(from + a_path.substr(to.size()));
 	}
 
-	// Earlier moves that ended inside this group follow it, so one lookup always gives where a group is now
+	// Point earlier moves that ended in this group to its new path, so a single lookup is always enough
 	for (auto& [from, to] : _groupMoves) {
 		if (Sidebar::IsInGroup(to, a_path))
 			to = moved(to);
@@ -639,8 +633,7 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 	for (const auto& from : undone)
 		_groupMoves.erase(from);
 
-	// Tools put in the group by hand, with their own group set in Settings, take its new path too. Every tool's,
-	// including ones that aren't in the sidebar this session. Only values change here, so nothing moves in the map
+	// Update tools the user put in this group too, including ones that aren't in the sidebar this session
 	for (auto& [key, over] : _toolOverrides) {
 		if (over.customGroup.empty() || over.customGroup == "##ROOT")
 			continue;
@@ -649,7 +642,7 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 			over.customGroup = moved(group);
 	}
 
-	// A tool that now sits where its own group leads goes back to following it, so it keeps up with later moves
+	// Tools that are back in their own group can go back to following it
 	for (const auto& [t, key] : layout.keys) {
 		auto it = _toolOverrides.find(key);
 		if (it != _toolOverrides.end() && !it->second.customGroup.empty() && it->second.customGroup != "##ROOT" &&
@@ -657,10 +650,10 @@ bool FUCKMan::MoveGroupInto(const std::string& a_path, const std::string& a_pare
 			it->second.customGroup.clear();
 	}
 
-	// The sidebar keeps open groups open under their new paths
+	// So the sidebar can keep them open
 	_movedGroups.emplace_back(a_path, newPath);
 
-	// The groups' own names, favourites and orders go with them, kept where a merged group already had its own
+	// Bring the groups' names, favourites, and orders along. A merged group keeps its own
 	std::vector<std::pair<std::string, GroupOverrideState>> groups;
 	for (const auto& [path, over] : _groupOverrides) {
 		if (Sidebar::IsInGroup(path, a_path))
@@ -702,7 +695,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 	const float bottomPadding    = 2.0f * m.uiScale;
 	const float textVisualOffset = 1.0f * m.uiScale;
 
-	// The favourites gather in a group of their own, under a key no group path can be
+	// Favourites get their own group, with a key no real path can have
 	static constexpr const char* kFavouritesPath = "##FAVOURITES";
 
 	ImFont* regularFont = MANAGER(IconFont)->GetRegularFont();
@@ -711,16 +704,15 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 		return _toolOverrides[GetToolKey(t)];
 	};
 
-	// The list's rows, flattened from the tool layout. Rebuilt only when something changes,
-	// so a long list costs no more per frame than the rows on screen
+	// The list's rows, flattened from the layout and only rebuilt when something changes, so long lists stay cheap
 	struct SidebarRow
 	{
 		FUCK::ITool* tool = nullptr;  // null for a group
 		std::string  path;            // the group's
 		std::string  label;
 		int          depth      = 0;
-		ImGuiID      stateId    = 0;   // where a group keeps its open state
-		int          parent     = -1;  // the group row this row sits in, for the stuck headers
+		ImGuiID      stateId    = 0;   // where a group's open state is stored
+		int          parent     = -1;  // the group row this one's in, for the stuck headers
 		int          sectionEnd = 0;   // on a group row, one past its last row
 	};
 	static std::vector<SidebarRow> s_rows;
@@ -729,7 +721,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 	static std::string             s_rowsFilter;
 	static int                     s_rowsConfig = -1;
 
-	// The header and footer stay put while the list between them scrolls, so a long list can't push Settings out of view
+	// Only the list scrolls, so a long one can't push Settings out of view
 	ImGui::BeginChildThemed("Sidebar", ImVec2(m.sidebarWidth, availHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 	const ImGuiID navPane = FUCK::BeginNavPane();
 	{
@@ -740,7 +732,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 		// --- HEADER: TOOLS (Centred) ---
 		ImGui::SetCursorPos(headerStart);
 
-		// At the chrome's own size, unaffected by the user's UI scale
+		// Chrome size, unaffected by the user's UI scale
 		ImGui::PushFont(regularFont, m.sidebarFontSize);
 		float       textHeightCalc = ImGui::GetTextLineHeight();
 		float       sidebarAvailW  = ImGui::GetContentRegionAvail().x;
@@ -775,8 +767,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 		auto  apRight           = chromeArrow(false, m.sidebarItemH);
 		float alignedTextOffset = (m.sidebarIndent * 0.5f) + apRight.drawSize.x + (10.0f * m.uiScale);
 
-		// Room the favourite star takes on the right of a row: 15px from the edge, plus a gap before it. Kept free
-		// whether the star shows or not, so a name doesn't change length when the row is hovered
+		// Space for the star, 15px from the edge plus a gap. Always reserved, so names don't change length on hover
 		float starReserve = 8.0f * m.uiScale;
 		float starWidth   = 0.0f;
 		if (_cfg.showSidebarFavourites) {
@@ -786,18 +777,18 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			ImGui::PopFont();
 		}
 
-		// A row's star, 15px in from its right end, taking clicks 5px either side, as FUCK's other favourite rows place theirs
+		// A row's star, 15px in from the right. Takes clicks 5px either side, like FUCK's other favourites
 		auto PlaceStar = [&](float a_rowRight, float a_rowTop) {
 			const ImRect row(ImVec2(a_rowRight - starReserve, a_rowTop), ImVec2(a_rowRight, a_rowTop + m.sidebarItemH));
 			return ImGui::PlaceFavouriteStar(row, m.sidebarFontSize * 0.85f, 15.0f * m.uiScale, 5.0f * m.uiScale, regularFont);
 		};
 
-		// Whether the mouse is on a row's star, matching where the star takes its click
+		// Whether the mouse is on a row's star
 		auto IsOverStar = [&](float a_rowRight, float a_rowTop) {
 			return _cfg.showSidebarFavourites && PlaceStar(a_rowRight, a_rowTop).hovered;
 		};
 
-		// Draws a name in the current font, cut short with "..." when it's wider than a_maxW. Returns whether it was cut
+		// Draws a name, cut off with "..." if it's wider than a_maxW. Returns whether it was cut
 		auto DrawFittedLabel = [&](ImDrawList* a_drawList, const ImVec2& a_pos, float a_maxW, const char* a_label) -> bool {
 			bool              cut    = false;
 			const std::string fitted = ImGui::FitTextToWidth(a_label, nullptr, a_maxW, &cut);
@@ -808,7 +799,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 		auto RenderSidebarItem = [&](FUCK::ITool* tool, const char* label, float extraIndent = 0.0f) {
 			ImGuiWindow* window = ImGui::GetCurrentWindow();
 			if (window->SkipItems)
-				return;  // nothing to draw while the window's collapsed, and drawing then would crash
+				return;  // nothing to draw while the window's collapsed, and it'd crash anyway
 
 			ImGui::PushID(tool);
 
@@ -820,7 +811,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			const auto  startPos       = ImGui::GetCursorPos();
 			const float rowW           = ImGui::GetContentRegionAvail().x;  // narrower when the list's scrollbar shows
 
-			// A click on the star favourites the tool without opening it
+			// Clicking the star shouldn't open the tool
 			const bool onStar = IsOverStar(startScreenPos.x + rowW, startScreenPos.y);
 			if (ImGui::Selectable("##SidebarItem", isSelected, ImGuiSelectableFlags_AllowOverlap, ImVec2(0, m.sidebarItemH)) && !onStar) {
 				SelectTool(tool);
@@ -840,14 +831,14 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			ImGui::PushFont(regularFont, m.sidebarFontSize);
 			float textY = startPos.y + (m.sidebarItemH - textHeightCalc) * 0.5f + textVisualOffset;
 
-			// Cut short before the star, with the whole name in a tooltip on hover or gamepad focus
+			// Leave room for the star, and show the whole name in a tooltip if it's cut
 			const ImVec2 textPos = { startScreenPos.x + alignedTextOffset + extraIndent, startScreenPos.y + (textY - startPos.y) };
 			const bool   cut     = DrawFittedLabel(window->DrawList, textPos, rowW - alignedTextOffset - extraIndent - starReserve, label);
 			if (cut)
 				ImGui::SetTooltipEx(label);
 
 			if (_cfg.showSidebarFavourites && (over.isFavourited || itemHovered)) {
-				// Hit-tested by hand, as the star sits on top of the row's own item
+				// Hit-tested by hand, as the star's on top of the row's own item
 				const auto star = PlaceStar(startScreenPos.x + rowW, startScreenPos.y);
 				if (star.hovered && ImGui::IsMouseClicked(0)) {
 					over.isFavourited = !over.isFavourited;
@@ -861,9 +852,8 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			ImGui::PopID();
 		};
 
-		// One group's row: chevron, name and star, indented by its depth. Returns whether it's open, after any click.
-		// stateId holds the open state and itemId is the row's own, so a pinned copy of the row can share the state.
-		// While the list is filtered every group shows open, so its matches can be seen
+		// Draws a group's row. Returns whether it's open, after any click. stateId stores the open state and itemId is the row's own, so a
+		// pinned copy can share it. Groups always show open while filtering
 		auto DrawGroupRow = [&](const std::string& path, const char* label, int depth, ImGuiID stateId, ImGuiID itemId, bool forceOpen) -> bool {
 			ImGuiWindow* window = ImGui::GetCurrentWindow();
 			if (window->SkipItems)
@@ -882,7 +872,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			ImGui::ItemSize(bb);
 			if (ImGui::ItemAdd(bb, itemId)) {
 				bool hovered, held;
-				// A click on the star favourites the group without opening or closing it
+				// Clicking the star shouldn't open or close the group
 				const bool onStar = canFav && IsOverStar(bb.Max.x, bb.Min.y);
 				if (ImGui::ButtonBehavior(bb, itemId, &hovered, &held, 0) && !forceOpen && !onStar) {
 					isOpen = !isOpen;
@@ -914,7 +904,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 						isOpen ? ImGui::IconDirection::kDown : ImGui::IconDirection::kRight);
 				}
 
-				// Cut short before the star, with the whole name in a tooltip on hover or gamepad focus
+				// Leave room for the star, and show the whole name in a tooltip if it's cut
 				const float textX = pos.x + indent + alignedTextOffset;
 				const float textY = bb.Min.y + (m.sidebarItemH - ImGui::GetFontSize()) * 0.5f + textVisualOffset;
 				const bool  cut   = DrawFittedLabel(window->DrawList, { textX, textY }, bb.Max.x - textX - (canFav ? starReserve : 8.0f * m.uiScale), label);
@@ -926,7 +916,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					bool isFav = it != _groupOverrides.end() && it->second.isFavourited;
 
 					if (_cfg.showSidebarFavourites && (isFav || hovered)) {
-						// Hit-tested by hand, as the star sits on top of the row's own item
+						// Hit-tested by hand, as the star's on top of the row's own item
 						const auto star = PlaceStar(bb.Max.x, bb.Min.y);
 						if (star.hovered && ImGui::IsMouseClicked(0)) {
 							isFav                              = !isFav;
@@ -952,7 +942,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			ImGuiWindow*  listWindow = ImGui::GetCurrentWindow();
 			ImGuiStorage* storage    = listWindow->DC.StateStorage;
 
-			// Groups moved since the last frame keep their open state, and so does everything in them
+			// Keep moved groups open, along with everything in them
 			if (!_movedGroups.empty()) {
 				const auto& moveLayout = GetToolLayout();
 				for (const auto& [from, to] : _movedGroups) {
@@ -967,7 +957,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 				s_rowsDirty = true;
 			}
 
-			// A tool opened by OpenTool() has the groups it's in opened, and the favourites when it's shown there
+			// Open the groups that lead to the tool from OpenTool(), including the favourites if it's there
 			FUCK::ITool* const revealed = std::exchange(_revealedTool, nullptr);
 			if (revealed) {
 				const auto& revealLayout = GetToolLayout();
@@ -990,7 +980,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			const float itemH     = m.sidebarItemH;
 			const bool  filtering = filterBuf[0] != '\0';
 
-			// --- Rebuild the rows, only when something they show has changed ---
+			// --- Rebuild the rows, only when something changes ---
 			const auto& layout       = GetToolLayout();
 			const int   configBits   = (_cfg.showSidebarFavourites ? 1 : 0) | (_cfg.groupFavourites ? 2 : 0);
 			const bool  filterChange = s_rowsFilter != filterBuf;
@@ -1017,7 +1007,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					if (!filtering)
 						return true;
 
-					// Into one reused buffer, so filtering doesn't allocate per row
+					// Reuses one buffer, so filtering doesn't allocate per row
 					lowerName = GetToolLabel(t);
 					std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
 						[](unsigned char c) { return static_cast<unsigned char>(std::tolower(c)); });
@@ -1032,7 +1022,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					return ImGui::GetID(("##grp|" + path).c_str());
 				};
 
-				// A favourited group shows up top with the favourites, from whatever level it's at
+				// Favourited groups go up top with the favourites, whatever level they're from
 				auto isFavouriteGroup = [&](const std::string& g) {
 					if (!_cfg.showSidebarFavourites)
 						return false;
@@ -1040,8 +1030,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					return gIt != _groupOverrides.end() && gIt->second.isFavourited;
 				};
 
-				// Whether a group has anything to show, for a closed group whose rows aren't added.
-				// Favourited tools and groups are shown with the favourites, so they don't count
+				// Whether a group has anything to show. Favourites are shown up top, so they don't count
 				std::function<bool(const std::string&)> hasShownTool = [&](const std::string& path) -> bool {
 					auto it = layout.tree.find(path);
 					if (it == layout.tree.end())
@@ -1059,7 +1048,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 
 				std::function<bool(const std::string&, int)> addLevel;
 
-				// Adds a group's row, and its contents when it's open. A group with nothing to show is left out
+				// Adds a group's row, and its contents if it's open. Skipped if it has nothing to show
 				auto addGroup = [&](const std::string& g, int depth) -> bool {
 					const std::size_t at = s_rows.size();
 					const ImGuiID     id = groupStateId(g);
@@ -1073,7 +1062,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					return true;
 				};
 
-				// Adds a level's groups and tools at depth, in the layout's order. Returns whether anything was added
+				// Adds a level's groups and tools in order. Returns whether anything was added
 				addLevel = [&](const std::string& path, int depth) -> bool {
 					auto it = layout.tree.find(path);
 					if (it == layout.tree.end())
@@ -1094,12 +1083,11 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					return added;
 				};
 
-				// Favourites first: favourited tools and groups together, alphabetically, under a header of their own or as
-				// loose rows. A favourited group brings everything in it along, from whatever level it's at
+				// Favourites first, alphabetically, in their own group or as loose rows. Favourited groups bring everything in them along
 				struct Favourite
 				{
 					std::string  name;
-					std::string  tieBreak;  // a fixed order between the same name
+					std::string  tieBreak;  // for favourites with the same name
 					FUCK::ITool* tool = nullptr;
 					std::string  group;
 				};
@@ -1120,7 +1108,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					return a.tieBreak < b.tieBreak;
 				});
 
-				// Adds one favourite at depth. Returns false for a group with nothing to show, which is left out
+				// Adds one favourite. Returns false for a group with nothing to show
 				auto addFavourite = [&](const Favourite& f, int depth) -> bool {
 					if (f.tool) {
 						s_rows.push_back({ f.tool, std::string(), GetToolLabel(f.tool), depth });
@@ -1135,7 +1123,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 						const ImGuiID     id = groupStateId(kFavouritesPath);
 						s_rows.push_back({ nullptr, kFavouritesPath, "$FUCK_Sidebar_FavouritesGroup"_T, 0, id });
 
-						// Open, its rows are added. Closed, it stays as long as one of them would show
+						// Add its rows if it's open. Closed, just check there's something to show
 						bool hasContent = false;
 						for (const auto& f : favourites) {
 							if (isGroupOpen(id)) {
@@ -1154,10 +1142,10 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					}
 				}
 
-				// Then everything else, groups and tools together in the layout's order
+				// Then everything else
 				addLevel(std::string(), 0);
 
-				// Each group's section and each row's group, for the stuck headers
+				// Each row's group and each group's section, for the stuck headers
 				std::vector<int> enclosing;
 				for (int i = 0; i < static_cast<int>(s_rows.size()); ++i) {
 					auto& row = s_rows[i];
@@ -1173,7 +1161,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 					s_rows[g].sectionEnd = static_cast<int>(s_rows.size());
 			}
 
-			// Then it's scrolled to the middle of the list, unless the filter or the user has it hidden
+			// Scroll to the revealed tool, unless it's filtered out or hidden
 			if (revealed) {
 				const auto row = std::find_if(s_rows.begin(), s_rows.end(), [&](const SidebarRow& r) { return r.tool == revealed; });
 				if (row != s_rows.end())
@@ -1181,12 +1169,11 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			}
 
 			// --- Stuck headers: the open group at each level whose header has scrolled away ---
-			// Copies of their headers stack at the top of the list, outermost first. Each stays until its section's last
-			// row reaches it, then is pushed up, sliding behind the one above
+			// Copies stack at the top of the list, outermost first. Each stays until the end of its section pushes it up behind the one above
 			struct StuckHeader
 			{
 				int   row;
-				float y;     // where it's drawn, pushed up as its section ends
+				float y;     // where it's drawn
 				float slot;  // where it sits when it isn't being pushed
 			};
 			std::vector<StuckHeader> stuck;
@@ -1195,7 +1182,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			if (!s_rows.empty() && listTop < viewTop) {
 				float slot = viewTop;
 				for (int level = 0; level <= Sidebar::kMaxGroupDepth; ++level) {
-					// The row showing under this slot, and the group at this level that holds it
+					// The row under this slot, and the group it's in at this level
 					const int under = std::clamp(static_cast<int>((slot - listTop) / itemH), 0, static_cast<int>(s_rows.size()) - 1);
 					int       group = -1;
 					for (int r = under; r >= 0; r = s_rows[r].parent) {
@@ -1205,7 +1192,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 						}
 					}
 
-					// Nothing held here, a closed or empty group, or its own header is still in view below the slot
+					// Nothing to stick: no group, it's closed or empty, or its own header's still in view
 					if (group < 0 || s_rows[group].sectionEnd <= group + 1 || listTop + group * itemH >= slot)
 						break;
 
@@ -1220,7 +1207,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 				stackBottom = std::max(stackBottom, h.y + itemH);
 
 			// --- Rows, only those on screen ---
-			// Clipped below the stuck headers, so rows can't show through them or take their clicks
+			// Clipped below the stuck headers, so rows don't show through or take their clicks
 			if (!stuck.empty())
 				ImGui::PushClipRect(ImVec2(listWindow->ClipRect.Min.x, stackBottom), listWindow->ClipRect.Max, true);
 
@@ -1235,8 +1222,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 						DrawGroupRow(row.path, row.label.c_str(), row.depth, row.stateId, row.stateId, filtering);
 					}
 
-					// Navigating up can land on a row hidden behind the stuck headers, which ImGui won't scroll to, as
-					// it's inside the window. So it's scrolled out from under them
+					// Navigating up can land on a row behind the stuck headers. ImGui won't scroll to it as it's technically visible, so do it here
 					if (!stuck.empty() && ImGui::IsItemFocused()) {
 						const float rowTop = listTop + static_cast<float>(i) * itemH;
 						if (rowTop < stackBottom)
@@ -1249,8 +1235,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			if (!stuck.empty())
 				ImGui::PopClipRect();
 
-			// Drawn last so they're on top and take the clicks, innermost first so the outer ones cover it as it slides
-			// up behind them. Then the layout is put back as if they were never there
+			// Drawn last to be on top and take the clicks, innermost first so the outer ones cover it. The layout's put back after
 			if (!stuck.empty() && !listWindow->SkipItems) {
 				auto&        dc           = listWindow->DC;
 				const ImVec2 cursor       = dc.CursorPos;
@@ -1271,19 +1256,18 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 				for (int d = static_cast<int>(headers.size()) - 1; d >= 0; --d) {
 					const auto& [row, h] = headers[d];
 
-					// Kept below the header above it
 					const float top = d > 0 ? headers[d - 1].second.y + itemH : viewTop;
 					ImGui::PushClipRect(ImVec2(listWindow->ClipRect.Min.x, top), listWindow->ClipRect.Max, true);
 
 					dc.CursorPos = ImVec2(cursor.x, h.y);
 
-					// Under its own ID, but sharing the group's open state, so closing the copy closes the group
+					// Has its own ID but shares the group's open state, so closing the copy closes the group
 					const ImGuiID itemId    = ImGui::GetID(row.path.c_str());
 					const bool    stillOpen = DrawGroupRow(row.path, row.label.c_str(), row.depth, row.stateId, itemId, filtering);
 
 					ImGui::PopClipRect();
 
-					// Collapsing from here would leave the view where its rows were, so scroll back to put its header in its slot
+					// The rows are gone after collapsing, so scroll back to keep the header in place
 					if (!stillOpen)
 						ImGui::SetScrollY(listWindow, listWindow->Scroll.y - (h.slot - (listTop + h.row * itemH)));
 				}
@@ -1308,7 +1292,7 @@ ImGuiID FUCKMan::DrawSidebar(const SidebarMetrics& a_metrics, float a_height)
 			bool       isSelected   = (_activeTool == settingsTool);
 			const auto cursorPos    = ImGui::GetCursorPos();
 
-			// Inverted corners cut into the bottom of the sidebar, beside this row, so its highlight is drawn here with them cut out
+			// Inverted corners cut into the bottom of the sidebar, so draw this row's highlight here with the corners cut out
 			const bool themed = ImGui::GetWindowCornerInset() > 0.0f;
 			if (themed) {
 				ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));

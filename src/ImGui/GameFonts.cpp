@@ -8,11 +8,11 @@ namespace GameFonts
 	{
 		constexpr std::array FACE_NAMES{ "$EverywhereFont", "$EverywhereMediumFont", "$EverywhereBoldFont" };
 
-		// SWF fonts are drawn on a 1024 unit em in twentieths, so dividing by ten gives the 2048 unit em TrueType fonts usually use
+		// SWF fonts use a 1024 unit em in twentieths, so dividing by ten gives TrueType's usual 2048
 		constexpr int UNITS_PER_EM = 2048;
 		constexpr int UNIT_SCALE   = 10;
 
-		std::optional<float> s_lineHeight;  // The built-in typeface's ascent to descent per em, see SetLineHeight()
+		std::optional<float> s_lineHeight;  // The built-in typeface's ascent to descent, per em. See SetLineHeight()
 
 		// ==================================================
 		// Reading
@@ -79,7 +79,7 @@ namespace GameFonts
 			const char signature = static_cast<char>(file[0]);
 			if (signature == 'F' || signature == 'G')  // Uncompressed, as FWS or Scaleform's GFX
 				return { file.begin() + 8, file.end() };
-			if (signature != 'C')  // Anything else that isn't zlib compressed (CWS or Scaleform's CFX) isn't a movie
+			if (signature != 'C')  // Not zlib compressed either (CWS or Scaleform's CFX), so it isn't a movie
 				return {};
 
 			uLongf size = *reinterpret_cast<const std::uint32_t*>(file.data() + 4);
@@ -158,7 +158,7 @@ namespace GameFonts
 			return value;
 		}
 
-		// Reads a glyph's outlines. Each starts with a move, followed by straight edges and quadratic curves, which are the curves TrueType uses
+		// Reads a glyph's outlines. Each is a move, then straight edges and quadratic curves, which TrueType uses too
 		std::vector<Contour> ReadShape(const std::uint8_t* a_data, std::size_t a_size, std::size_t a_offset)
 		{
 			BitReader    bits(a_data, a_size, a_offset);
@@ -231,7 +231,7 @@ namespace GameFonts
 			std::size_t pos   = 5 + nameLength;
 			const auto  count = Read<std::uint16_t>(a_data, a_size, pos);
 			pos += 2;
-			if (count == 0 || !(flags & 0x80))  // Skipped without glyphs, or without the layout that spaces them
+			if (count == 0 || !(flags & 0x80))  // Skip fonts without glyphs or layout info
 				return std::nullopt;
 
 			const bool        wideOffsets = flags & 0x08;
@@ -263,7 +263,7 @@ namespace GameFonts
 			return font;
 		}
 
-		// Finds the first DefineFont3 in a library with the font's name, preferring the weight asked for
+		// Finds a DefineFont3 by name, preferring the weight asked for
 		std::optional<SwfFont> FindFont(const std::vector<std::uint8_t>& a_movie, const Mapping& a_mapping)
 		{
 			if (a_movie.empty())
@@ -346,7 +346,7 @@ namespace GameFonts
 			std::uint16_t        maxPoints = 0, maxContours = 0;
 			std::int32_t         xHeight = 0, capHeight = 0;
 
-			// FreeType places each glyph by its left edge, so the edges are kept to give each letter its spacing
+			// FreeType places glyphs by their left edge, so keep these for spacing
 			std::vector<std::int32_t> bearings(count, 0);
 
 			loca.push_back(0);
@@ -354,7 +354,7 @@ namespace GameFonts
 				const auto& contours = a_font.glyphs[g];
 				loca.push_back(static_cast<std::uint32_t>(glyf.bytes.size()));
 
-				// SWF's y runs down and TrueType's up, so it's flipped. An outline that ends back on its starting point drops the repeated point
+				// SWF's y goes down and TrueType's goes up, so flip it. Drops the last point if it repeats the first
 				std::vector<Point>         points;
 				std::vector<std::uint16_t> ends;
 				for (const auto& contour : contours) {
@@ -417,7 +417,7 @@ namespace GameFonts
 			std::int32_t       ascent  = Unit(a_font.ascent);
 			std::int32_t       descent = Unit(a_font.descent);
 			const std::int32_t gap     = Unit(a_font.leading);
-			// The built-in typeface's span, divided between ascent and descent as this font divides its own
+			// Use the built-in typeface's span, split between ascent and descent like this font's own
 			if (s_lineHeight && ascent + descent > 0) {
 				const double span = *s_lineHeight * UNITS_PER_EM;
 				const double up   = static_cast<double>(ascent) / (ascent + descent);
@@ -434,7 +434,7 @@ namespace GameFonts
 			auto& head = tables["head"];
 			head.U32(0x10000);
 			head.U32(0x10000);
-			head.U32(0);  // The checksum adjustment, which FreeType doesn't check
+			head.U32(0);  // The checksum adjustment. FreeType doesn't check it
 			head.U32(0x5F0F3CF5);
 			head.U16(0x0B);
 			head.U16(UNITS_PER_EM);
@@ -480,8 +480,7 @@ namespace GameFonts
 				hmtx.S16(bearings[g + 1]);
 			}
 
-			// Runs of characters whose glyphs follow on from each other, as a font with every CJK character has tens of thousands of
-			// characters, more than a table can list one by one. A SWF lists its characters in order, so most runs are long
+			// Runs of characters with consecutive glyphs. A CJK font has tens of thousands of characters, too many to list one by one
 			std::map<std::uint16_t, std::uint16_t> glyphOf;
 			for (std::size_t i = 0; i < a_font.codes.size(); ++i) {
 				if (a_font.codes[i] != 0xFFFF)
@@ -491,7 +490,7 @@ namespace GameFonts
 			{
 				std::uint16_t first;
 				std::uint16_t last;
-				std::uint16_t glyph;  // The first's
+				std::uint16_t glyph;  // The first glyph
 			};
 			std::vector<Run> runs;
 			for (const auto& [code, glyph] : glyphOf) {
@@ -501,8 +500,7 @@ namespace GameFonts
 					runs.push_back({ code, code, glyph });
 			}
 
-			// A format 4 table, one segment a run and the closing segment TrueType requires, which counts and measures itself in 16 bits.
-			// Format 12 if it won't fit, which counts in 32
+			// Format 4 is limited to 16 bits, so use format 12 if it won't fit. Has a segment per run, plus TrueType's required closing one
 			const std::uint32_t segments = static_cast<std::uint32_t>(runs.size() + 1);
 			const bool          wide     = 16 + segments * 8 > 0xFFFF;
 
@@ -574,12 +572,12 @@ namespace GameFonts
 			os2.U16(static_cast<std::uint32_t>(std::max(0, descent)));
 			os2.U32(1);
 			os2.U32(0);
-			// The x and cap heights, from the x and the H. Icons are centred on the text by the cap height
+			// x and cap heights, from the x and H. Icons are centred on text by the cap height
 			os2.S16(xHeight);
 			os2.S16(capHeight);
 			os2.Zeros(6);  // The default and break characters, and max context
 
-			// The family and full name, both the font's own name
+			// The family and full name
 			std::vector<std::uint8_t> name;
 			for (const char c : a_font.name) {
 				name.push_back(0);
@@ -609,7 +607,7 @@ namespace GameFonts
 
 			tables["glyf"] = std::move(glyf);
 
-			// The table directory, sorted by tag as std::map keeps them
+			// The table directory, sorted by tag (std::map already is)
 			Writer         file;
 			const auto     tableCount = static_cast<std::uint32_t>(tables.size());
 			std::uint32_t  search     = 1;
@@ -626,7 +624,7 @@ namespace GameFonts
 
 			std::uint32_t offset = 12 + 16 * tableCount;
 			for (auto& [tag, table] : tables) {
-				const auto length = static_cast<std::uint32_t>(table.bytes.size());  // The length recorded leaves out the padding
+				const auto length = static_cast<std::uint32_t>(table.bytes.size());  // Without the padding
 				table.Pad();
 				std::uint32_t sum = 0;
 				for (std::size_t i = 0; i < table.bytes.size(); i += 4)
@@ -698,7 +696,7 @@ namespace GameFonts
 					continue;
 				}
 
-				// A theme often maps every face to the same font, so it's only converted once
+				// Themes often use one font for every face, so only convert it once
 				const auto same = std::find_if(config->faces.begin(), config->faces.begin() + i, [&](const auto& a_other) {
 					return a_other && a_other->font == mapping->font && a_other->bold == mapping->bold;
 				});

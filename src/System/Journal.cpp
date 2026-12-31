@@ -11,7 +11,7 @@ namespace Hooks::Journal
 	// The System page's lists and the entry FUCK adds to them
 	static std::string s_injectedMenuName;
 
-	// The main list, or the Settings list with a_injectSettings, wherever the page keeps it
+	// Gets the main list, or the Settings list with a_injectSettings, wherever the page keeps it
 	static bool GetTargetList(RE::GFxValue& a_page, bool a_injectSettings, RE::GFxValue& a_listObj, RE::GFxValue& a_entryList)
 	{
 		const char* targetList = a_injectSettings ? "SettingsList" : "CategoryList";
@@ -32,13 +32,13 @@ namespace Hooks::Journal
 		return false;
 	}
 
-	// The name the entry was added under, which stays the same while the Journal is open even if the setting changes
+	// The name the entry was added under. The setting can change while the Journal's open, but this doesn't
 	static const char* InjectedName()
 	{
 		return s_injectedMenuName.empty() ? FUCK::Translate(FUCKMan::GetSingleton()->GetSystemMenuName()) : s_injectedMenuName.c_str();
 	}
 
-	// Where the entry with the given text sits in the list, or -1 where it isn't there
+	// The index of the entry with the given text, or -1
 	static std::int32_t FindEntry(RE::GFxValue& a_entryList, std::string_view a_text)
 	{
 		const std::uint32_t size = a_entryList.GetArraySize();
@@ -51,7 +51,7 @@ namespace Hooks::Journal
 		return -1;
 	}
 
-	// Inserts an entry at the index, or removes the one there when given none, with the array's own splice so the rest keep their order
+	// Inserts an entry at the index, or removes the one there if it's null. Uses the array's own splice, so the rest keep their order
 	static void SpliceEntry(RE::GFxValue& a_entryList, std::uint32_t a_index, const RE::GFxValue* a_insert)
 	{
 		if (a_insert) {
@@ -63,8 +63,7 @@ namespace Hooks::Journal
 		}
 	}
 
-	// Where the entry sits when it was inserted into the main list, moving the buttons below it, or -1 where it isn't there or took
-	// $HELP's place
+	// The index of our entry in the main list, or -1 if it isn't there or replaced $HELP
 	static std::int32_t FindInsertedEntry(RE::GFxValue& a_entryList)
 	{
 		const std::int32_t index = FindEntry(a_entryList, InjectedName());
@@ -72,8 +71,7 @@ namespace Hooks::Journal
 		return index >= 0 && a_entryList.GetElement(static_cast<std::uint32_t>(index), &entry) && entry.HasMember("fuck_inserted") ? index : -1;
 	}
 
-	// Where the given entry object sits in the list, or -1. Found by marking it and looking for the mark, as two values can't be compared
-	// as the same object
+	// The index of the given entry object, or -1. Marks it and looks for the mark, as GFx values can't be compared as objects
 	static std::int32_t FindEntryObject(RE::GFxValue& a_entryList, RE::GFxValue& a_entry)
 	{
 		if (!a_entry.IsObject())
@@ -145,8 +143,7 @@ namespace Hooks::Journal
 	};
 	static EntryRollOverHandler g_entryRollOverHandler;
 
-	// Opens FUCK once the Journal has closed. Opening while it's still fading out leaves it on the stack,
-	// where FUCK pauses it mid-close and it keeps the game's input
+	// Opens FUCK once the Journal has closed. Any earlier, and FUCK pauses it mid-close, where it keeps the game's input
 	static void OpenWhenJournalCloses()
 	{
 		static bool s_waiting = false;
@@ -164,7 +161,7 @@ namespace Hooks::Journal
 		});
 	}
 
-	// Whether the press is on the entry, which closes the Journal and opens FUCK
+	// If our entry was pressed, closes the Journal and opens FUCK
 	static bool OpenIfEntryPressed(RE::GFxFunctionHandler::Params& a_params)
 	{
 		RE::GFxValue entry, textVal;
@@ -172,14 +169,14 @@ namespace Hooks::Journal
 			!textVal.IsString() || std::string_view(textVal.GetString()) != InjectedName())
 			return false;
 
-		// Close the Journal menu natively so the game state clears
+		// Close the Journal natively so the game state clears
 		if (auto queue = RE::UIMessageQueue::GetSingleton())
 			queue->AddMessage(RE::JournalMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
 		OpenWhenJournalCloses();
 		return true;
 	}
 
-	// --- Duplicates the visual MovieClips and expands the mask boundary
+	// --- Duplicates the visual MovieClips and expands the mask boundary ---
 	static void UpdateListVisuals(RE::GFxMovieView* a_movieView, RE::GFxValue& a_listObj, std::uint32_t a_numItems, bool a_updateHeight)
 	{
 		RE::GFxValue maxShownV;
@@ -207,7 +204,6 @@ namespace Hooks::Journal
 					if (a_listObj.GetMember(newName.c_str(), &nc)) {
 						nc.SetMember("clipIndex", RE::GFxValue(static_cast<double>(i)));
 
-						// Attach interactivity handlers to new rows
 						RE::GFxValue fnPress, fnRoll;
 						a_movieView->CreateFunction(&fnPress, &g_entryPressHandler);
 						a_movieView->CreateFunction(&fnRoll, &g_entryRollOverHandler);
@@ -218,7 +214,7 @@ namespace Hooks::Journal
 				a_listObj.SetMember("iMaxItemsShown", RE::GFxValue(static_cast<double>(a_numItems)));
 			}
 
-			// Expand the physical clipping mask for the Settings List
+			// Expand the clipping mask for the Settings List
 			if (a_updateHeight && entryH > 0.0) {
 				RE::GFxValue border;
 				if (a_listObj.GetMember("border", &border)) {
@@ -229,16 +225,15 @@ namespace Hooks::Journal
 	}
 
 	// --- Compatibility ---
-	// Keeping the entry in step with SkyUI 5's System page, which acts on its buttons by their places in the list, and with other mods
-	// that change the page's lists
-	static bool s_settingsListTaken = false;  // The entry listens to the Settings list itself, while the Journal is open
+	// Keeps our entry working with SkyUI 5's System page, which goes by its buttons' positions, and with other mods that change the lists
+	static bool s_settingsListTaken = false;  // Whether our entry listens to the Settings list itself
 
-	// Mods that rebuild the list, as Native System Menu Framework and STB System Page do, stamp each entry with its place when they find
-	// it and hand the page that place on a press. Native System Menu Framework also keeps the list as it found it, and shows a copy
+	// Mods that rebuild the list (Native System Menu Framework, STB System Page) stamp each entry with its position, and pass that to the page
+	// when it's pressed. Native System Menu Framework also keeps the original list and shows a copy
 	constexpr std::array<const char*, 2> kPlaceStamps{ "__nsmf_vidx", "__stb_vidx" };
 	constexpr const char*                kKeptListMember = "__nsmf_vanillaEntries";
 
-	// The list a stamp's places were counted in
+	// The list a stamp's positions were counted in
 	static RE::GFxValue GetStampedList(RE::GFxValue& a_listObj, RE::GFxValue& a_entryList, const char* a_stamp)
 	{
 		RE::GFxValue kept;
@@ -247,8 +242,7 @@ namespace Hooks::Journal
 		return a_entryList;
 	}
 
-	// On the older page, where the entry was in the list when a mod stamped it, the stamps below it count it. They're lowered by one and
-	// its own stamp taken away, so every stamp is the page's own place
+	// On the older page, stamps after our entry count it too. Lower them by one and remove our own, so they match the page's positions
 	static void CorrectPlaceStamps(RE::GFxValue& a_listObj, RE::GFxValue& a_entryList)
 	{
 		const std::int32_t ours = FindInsertedEntry(a_entryList);
@@ -273,8 +267,7 @@ namespace Hooks::Journal
 		}
 	}
 
-	// Where Native System Menu Framework shows a copy of the list, it hands the page places in the list it kept, so they're worked out
-	// in that one
+	// Native System Menu Framework passes the page positions in its original list, so refresh them in that one
 	static void RefreshIndices(RE::GFxValue& a_page, RE::GFxValue& a_listObj)
 	{
 		RE::GFxValue kept, shown;
@@ -286,7 +279,7 @@ namespace Hooks::Journal
 			a_listObj.SetMember("entryList", shown);
 	}
 
-	// A press on the main list, passed on with the place the page expects for the button pressed
+	// Passes a main list press on with the position the page expects
 	static void AdjustMainPress(RE::GFxValue& a_page, RE::GFxValue& a_event)
 	{
 		RE::GFxValue listObj, entryList, entry, index;
@@ -297,13 +290,11 @@ namespace Hooks::Journal
 			return;
 
 		if (a_page.HasMember("UpdateIndices")) {
-			// The newer page matches the index against places it worked out, which another mod may have worked out again since, so
-			// they're worked out once more now
+			// The newer page compares the index with positions it worked out earlier. Refresh those, as another mod may have changed them
 			RefreshIndices(a_page, listObj);
 
-			// Those are where the buttons sit now, so the index is too. A mod written for the older page may have lowered it for its own
-			// entry above (Bestiary UI), which would then miss by one. Not where Native System Menu Framework shows a copy, whose places
-			// are in the list it kept
+			// Use the button's current position, as a mod made for the older page may have lowered the index for its own entry (Bestiary UI). Not with
+			// Native System Menu Framework, as its positions are from the original list
 			RE::GFxValue kept;
 			if (!listObj.GetMember(kKeptListMember, &kept) || !kept.IsArray()) {
 				if (const std::int32_t clicked = entry.IsObject() ? FindEntryObject(entryList, entry) : -1; clicked >= 0)
@@ -312,8 +303,7 @@ namespace Hooks::Journal
 			return;
 		}
 
-		// The older page acts on a button by its place in the list. A button another mod stamped is passed on with its stamp, corrected
-		// for the entry, which is what that mod passes on too, so either can run first
+		// The older page goes by position. If another mod stamped the button, pass its stamp on, corrected for our entry
 		CorrectPlaceStamps(listObj, entryList);
 		for (const char* stamp : kPlaceStamps) {
 			RE::GFxValue place;
@@ -323,19 +313,16 @@ namespace Hooks::Journal
 			}
 		}
 
-		// Otherwise a button below the entry is passed on with one place fewer. Whether it's below is judged by where the button sits
-		// rather than by the index, which another mod's entry may already have lowered the same way, so each mod takes off only its own
-		// place, in whichever order they're called
+		// Otherwise, lower the index by one if the button's after our entry. Check where the button is instead of the index, as other mods may have
+		// lowered that already for their own entries
 		const std::int32_t ours    = FindInsertedEntry(entryList);
 		const std::int32_t clicked = ours >= 0 ? FindEntryObject(entryList, entry) : -1;
 		if (ours >= 0 && clicked > ours)
 			a_event.SetMember("index", RE::GFxValue(index.GetNumber() - 1.0));
 	}
 
-	// The older System page hands the game its buttons by their places in the list, for it to disable Save and the like when they can't
-	// be used, from both RefreshSystemButtons and UpdatePermissions. So the entry is taken out while either runs, leaving the list as it
-	// was before it went in. Only this entry: the game reads every place it's handed, and taking out others, whose own buttons may be
-	// missing or renamed, can leave a place past the end
+	// The older System page gives the game its buttons by position, so it can disable Save, etc. That happens in RefreshSystemButtons and
+	// UpdatePermissions, so take our entry out while they run. Only ours, as removing others could leave a position past the end
 	class ButtonPlacesHandler : public RE::GFxFunctionHandler
 	{
 	public:
@@ -361,19 +348,19 @@ namespace Hooks::Journal
 		}
 
 		const char* function;  // The page's function
-		const char* original;  // Where the page's own is kept
+		const char* original;  // Where the original's kept
 	};
 	static ButtonPlacesHandler g_buttonPlacesHandlers[] = {
 		{ "RefreshSystemButtons", "fuck_orig_RefreshSystemButtons" },
 		{ "UpdatePermissions", "fuck_orig_UpdatePermissions" }
 	};
 
-	// Missing System-page buttons cannot receive the native permission update.
+	// The game's permission update can't handle missing System page buttons
 	static RE::FxDelegateHandler::CallbackFn* s_setSaveDisabled = nullptr;
 
 	static void SetSaveDisabled(const RE::FxDelegateArgs& a_params)
 	{
-		// Should another mod's hook lead back here, the call stops rather than going round again
+		// Another mod's hook might lead back here, so don't loop
 		static bool running = false;
 		if (running || !s_setSaveDisabled)
 			return;
@@ -390,7 +377,7 @@ namespace Hooks::Journal
 		running = false;
 	}
 
-	// Each time the Journal opens, as it's made afresh with the game's own callback
+	// Needed each time the Journal opens, as it's a new one with the game's own callback
 	static void GuardSaveButtons(RE::FxDelegate* a_delegate)
 	{
 		auto defn = a_delegate ? a_delegate->callbacks.Get(RE::GString("SetSaveDisabled")) : nullptr;
@@ -400,7 +387,7 @@ namespace Hooks::Journal
 		}
 	}
 
-	// The older page's two functions that hand the game its buttons by place, wrapped to take the entry out while they run
+	// Wraps the older page's two functions that go by position, to take our entry out while they run
 	static void HookButtonPlaces(RE::GFxMovieView* a_movieView, RE::GFxValue& a_page)
 	{
 		for (auto& handler : g_buttonPlacesHandlers) {
@@ -419,7 +406,7 @@ namespace Hooks::Journal
 		s_settingsListTaken = false;
 	}
 
-	// Presses on the Settings list, for when another mod has replaced the page's own listener there with one of its own
+	// Handles presses on the Settings list when another mod has replaced the page's own listener
 	class SettingsListPressHandler : public RE::GFxFunctionHandler
 	{
 	public:
@@ -427,9 +414,8 @@ namespace Hooks::Journal
 	};
 	static SettingsListPressHandler g_settingsListPressHandler;
 
-	// The Settings list holds the game's three tabs, so a fourth that isn't the entry is another mod's. Community Shaders finds its tab
-	// by its place, the fourth, so the entry is kept after any such tab rather than taking it. That mod also replaces the page's listener
-	// on the list with its own, which ignores the entry, so the entry listens for itself
+	// The game has three Settings tabs, so a fourth that isn't ours is another mod's. Community Shaders expects its own to be fourth, so ours goes
+	// after it. It also replaces the page's listener with one that ignores our entry, so we need our own
 	constexpr std::uint32_t kGameSettingsTabs = 3;
 
 	static void KeepEntryAfterOtherTabs(RE::GFxMovieView* a_movieView, RE::GFxValue& a_listObj, RE::GFxValue& a_entryList)
@@ -461,8 +447,8 @@ namespace Hooks::Journal
 	static bool s_fuckButtonInjected = false;
 
 	// --- Menu Action Interceptors ---
-	// Anything that isn't the entry goes on to the page's own handler as it came, arguments or none, as other mods call these to have the
-	// page do its part, such as Native System Menu Framework running the settings press with nothing before filling its own tabs
+	// Anything that isn't our entry goes to the page's own handler as is, with or without arguments, as other mods call these too (e.g.
+	// Native System Menu Framework, with none)
 	class FUCKMainPressHandler : public RE::GFxFunctionHandler
 	{
 	public:
@@ -524,7 +510,7 @@ namespace Hooks::Journal
 		bool isSafeMenu = page.HasMember("UpdateIndices");
 		manager->SetJournalMenuType(isSafeMenu ? FUCKMan::JournalMenuType::kSafe : FUCKMan::JournalMenuType::kSkyUIv5);
 
-		// Quit is found by its text, or taken as the last entry where a mod has renamed it
+		// Find $QUIT by its text, or use the last entry in case a mod renamed it
 		bool          replaced = false;
 		std::uint32_t quitIdx  = arraySize - 1;
 
@@ -561,8 +547,7 @@ namespace Hooks::Journal
 			newEntry.SetMember("text", menuName);
 
 			if (!injectSettings) {
-				// Above $QUIT. The newer page works out its buttons' places again, and the older one has its button presses and the
-				// game's button refresh adjusted by the page hooks below
+				// Goes above $QUIT. The newer page updates its positions itself, and the page hooks below handle it for the older one
 				newEntry.SetMember("fuck_inserted", RE::GFxValue(true));
 				SpliceEntry(entryList, quitIdx, &newEntry);
 				if (isSafeMenu)
@@ -595,7 +580,7 @@ namespace Hooks::Journal
 		// 5. UPDATE UI GRAPHICS & BOUNDS
 		UpdateListVisuals(a_movieView, listObj, entryList.GetArraySize(), injectSettings);
 
-		// Invalidate lets us actually select the new entry
+		// Needed to be able to select the new entry
 		listObj.Invoke("InvalidateData", nullptr, nullptr, 0);
 
 		s_fuckButtonInjected = true;

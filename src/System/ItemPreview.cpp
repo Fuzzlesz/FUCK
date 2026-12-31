@@ -4,7 +4,7 @@ namespace
 {
 	using FUCK::ItemMenus;
 
-	// each plugin's ask, and every plugin's together
+	// what each plugin asked for, and the total
 	struct Asks
 	{
 		Map<std::string, ItemMenus> plugins;
@@ -26,11 +26,10 @@ namespace
 	Asks previewAsks;
 	Asks cardAsks;
 
-	// a 3D hide let go of with nothing loaded, in these menus, so the card's held hidden with it till the next item's asked for (LoadItem,
-	// UpdateItem3D), as the two would come back together
+	// menus where the 3D was let go of with nothing loaded. The card stays hidden until the next item's requested, so they come back together
 	ItemMenus awaiting = ItemMenus::kNone;
 
-	// the item menu open, as the magic menu can be open over the inventory's own load. none at a bench, whose 3D is its own
+	// the item menu that's open. checks magic first, as it can be open over the inventory. none at a bench, as its 3D is its own
 	ItemMenus OpenMenu()
 	{
 		auto ui = RE::UI::GetSingleton();
@@ -50,7 +49,7 @@ namespace
 		return REL::Module::IsVR() ? !models->GetVRRuntimeData().loadedModels.empty() : !models->GetRuntimeData().loadedModels.empty();
 	}
 
-	// one still loading too, which finishes as the menu draws, so it showed for that frame
+	// also cancels one that's still loading, or it'd show for a frame
 	void UnloadItem()
 	{
 		auto models = RE::Inventory3DManager::GetSingleton();
@@ -62,15 +61,15 @@ namespace
 			models->UnloadInventoryItem();
 	}
 
-	// Replaces the menus' item load, so nothing loads while hidden. Installed on first use, leaving the game's own load till then.
+	// Replaces the menus' item load, so nothing loads while hidden. Only installed on first use.
 	// Thank you myztikrice, from Show Player in Menus
 	struct LoadItem
 	{
 		static void thunk(RE::Inventory3DManager* a_this, RE::InventoryEntryData* a_entry)
 		{
-			auto object = a_entry ? a_entry->object : nullptr;  // Not GetObject(), which windows.h renames
+			auto object = a_entry ? a_entry->object : nullptr;  // Not GetObject(), as windows.h renames it
 			awaiting    = ItemMenus::kNone;
-			// the item menus' own, as the magic menu loads its spells its own way (MagicAccept)
+			// only for the item menus, as the magic menu loads its spells separately (MagicAccept)
 			if (!object || previewAsks.menus & ItemMenus::kItems) {
 				a_this->UnloadInventoryItem();
 				return;
@@ -92,17 +91,15 @@ namespace
 		}
 	};
 
-	// SkyUI's card or the game's, and moreHUD's beside it. Hidden by their visibility, which the menus leave alone, and faded out too, so
-	// the next row highlighted fades it back in as it would
+	// SkyUI's card or the game's, plus moreHUD's. Hidden by visibility, and faded out so the next row fades it back in
 	struct Cards
 	{
 		RE::GFxMovieView* view          = nullptr;
 		bool              cardHidden    = false;
 		bool              moreHUDHidden = false;
-		bool              cardFaded     = false;  // faded out here, so faded back in for SkyUI's prompts
+		bool              cardFaded     = false;  // faded out by us, so it can be faded back in for SkyUI's prompts
 
-		// shown again once the next item's loaded, so it comes back with it, unless its 3D is hidden still. a spell's loads apart, so
-		// there's nothing to wait for
+		// waits for the next item to load before showing it again, so they come back together. spells load separately, so there's no wait
 		void Hold(RE::GFxMovieView* a_view, ItemMenus a_menu)
 		{
 			if (a_view != view) {
@@ -131,8 +128,8 @@ namespace
 				}
 			};
 
-			// SkyUI's card holds the quantity slider, confirm messages, a list and renaming, which take the menu's input while up (its
-			// InputHandler set), so it's shown for them, or the menu waits on one that can't be seen
+			// SkyUI's card also has the quantity slider, confirm messages, lists, and renaming. Show it for those (InputHandler's set), or the
+			// menu would wait on something you can't see
 			RE::GFxValue card;
 			RE::GFxValue holder;
 			bool         hideCard = hide;
@@ -162,9 +159,9 @@ namespace
 	};
 	Cards cards;
 
-	// The magic menu loads a spell's 3D apart from the item load, when its list asks for it on a hover. Its own handling runs even while
-	// hidden, as plugins can follow the hover through it, with the spell let go after it and again as the menus draw (PostDisplay),
-	// as it can finish loading in between. Registered as the menu's made, which this passes through, taking the menu's own in its place
+	// The magic menu loads a spell's 3D separately, when it's hovered. Let its handler run even while hidden, as plugins can follow the hover
+	// through it, then unload the spell. Also unloaded in PostDisplay, as it can finish loading in between.
+	// Replaces the menu's own callback as it registers
 	struct MagicAccept
 	{
 		using Processor = RE::FxDelegateHandler::CallbackProcessor;
@@ -205,7 +202,7 @@ namespace
 		static inline constexpr std::size_t            idx{ 0x01 };
 	};
 
-	// After the menu's own update, as it fades the card back in as the selection changes
+	// After the menu's own update, as that fades the card back in when the selection changes
 	template <class T>
 	struct AdvanceMovie
 	{
@@ -214,7 +211,7 @@ namespace
 			func(a_this, a_interval, a_currentTime);
 
 			constexpr auto menu = std::is_same_v<T, RE::MagicMenu> ? ItemMenus::kMagic : ItemMenus::kItems;
-			// one loaded before it was hidden
+			// in case it loaded before being hidden
 			if (previewAsks.menus & menu)
 				UnloadItem();
 			cards.Hold(a_this->uiMovie.get(), menu);
@@ -223,8 +220,7 @@ namespace
 		static inline constexpr std::size_t            idx{ 0x05 };
 	};
 
-	// Before a menu draws its 3D, so a spell that finished loading since its update isn't shown for a frame. The inventory too, which
-	// still draws as it switches over to the magic menu, which loads the spell hovered as it's made
+	// Unload before a menu draws, in case a spell just finished loading. The inventory too, as it still draws while switching
 	template <class T>
 	struct PostDisplay
 	{

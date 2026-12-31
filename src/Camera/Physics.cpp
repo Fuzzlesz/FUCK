@@ -7,8 +7,7 @@ namespace Physics
 {
 	namespace
 	{
-		// Whether the camera session wants physics, and the game is paused so they'd otherwise stop. Not while a freeze holds them, as a
-		// frozen actor's physics would carry on moving while they hold still
+		// Whether the session wants physics and the pause would stop them. Not during a freeze, as physics would keep moving on a frozen actor
 		bool IsWanted(RE::UI* a_ui, RE::Main* a_main)
 		{
 			return MANAGER(Camera)->RunsPhysics() && !MANAGER(Freeze)->HoldsPhysics() &&
@@ -19,7 +18,7 @@ namespace Physics
 		// FSMP
 		// ==================================================
 
-		// The call FSMP hooks to step its physics each frame (its MainHooks::UpdateHook1)
+		// The call FSMP hooks to step its physics (its MainHooks::UpdateHook1)
 		std::uintptr_t CallSite()
 		{
 			static const REL::Relocation<std::uintptr_t> site{ REL::VariantID(35551, 36544, 0x5B6D70), REL::VariantOffset(0x11F, 0x160, 0x11F) };
@@ -33,8 +32,7 @@ namespace Physics
 			return site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1);
 		}
 
-		// What FSMP reads to decide whether the game is paused, and the frame time it steps by, as the game had them, when it's stepped in
-		// a paused session. And whether the player's weapon was sheathed, whenever a session shows them
+		// The game's own values for everything we change around FSMP's step: the pause, the frame time, and whether the weapon's sheathed
 		struct Saved
 		{
 			bool                unpaused   = false;
@@ -74,12 +72,12 @@ namespace Physics
 					g_saved->delta      = timer->delta;
 					ui->numPausesGame   = 0;
 					runtime.freezeTime  = false;
-					// A paused game's frame time, so FSMP steps by the time that really passed
+					// Real frame time, not the paused game's
 					timer->delta = timer->realTimeDelta;
 				}
 
-				// FSMP caps how fast the player's skeleton turns while the weapon is sheathed, so a dragged subject swung round late
-				// and caught up after, paused or not (Skyrim Souls). Seen as drawn for its step, it follows the turn
+				// FSMP limits how fast the player's skeleton turns with their weapon sheathed, so physics lagged behind a dragged
+				// subject. Pretending it's drawn for the step avoids that
 				if (shown)
 					g_saved->sheathed = std::exchange(camera->GetRuntimeData2().isWeapSheathed, false);
 			}
@@ -118,7 +116,7 @@ namespace Physics
 
 		std::uintptr_t g_cbpcBase    = 0;
 		std::size_t    g_cbpcSize    = 0;
-		bool           g_cbpcRunning = false;  // CBPC has been told RaceMenu is open
+		bool           g_cbpcRunning = false;  // CBPC thinks RaceMenu is open
 
 		// CBPC's sink is the one whose code lives in its DLL
 		MenuSink* FindCbpcSink(MenuSource* a_source)
@@ -170,7 +168,7 @@ namespace Physics
 		if (!g_innerTarget)
 			return;
 
-		// Nothing hooked the call after the inner hook, so FSMP isn't between them and there's nothing to do
+		// Nothing hooked the call after our inner hook, so FSMP isn't there
 		if (CallTarget() == g_innerTarget) {
 			logger::info("FSMP didn't hook its frame call after FUCK, so its physics stay paused with the game");
 			return;
@@ -188,7 +186,7 @@ namespace Physics
 		if (!g_cbpcBase || !ui || !main)
 			return;
 
-		// The real RaceMenu runs CBPC already, and its own close tells CBPC it's gone
+		// CBPC already runs in the real RaceMenu, which tells it when it closes
 		if (ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME))
 			return;
 

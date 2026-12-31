@@ -21,8 +21,8 @@ namespace ImGui::WidgetsDetail
 			return;
 		}
 
-		// Drawn half its thickness inside the edges, as AddRect() draws, so a window clipped to its own rect keeps all of its border. The
-		// corners stay on the fill's curves, widened by the same, each trimmed at both ends to meet the edges where they've moved in
+		// Drawn half its thickness inside the edges like AddRect(), so a window's clipping doesn't cut the border off. The corners follow the
+		// fill's curves, trimmed at both ends to meet the edges
 		const float inset = thickness * 0.5f;
 		const float r     = rounding + inset;
 		const float trim  = std::asin(std::min(1.0f, inset / r));
@@ -39,13 +39,13 @@ namespace ImGui::WidgetsDetail
 		dl->PathStroke(col, ImDrawFlags_Closed, thickness);
 	}
 
-	// Inverted corners from opposite sides cross past half the shorter side, folding the shape over itself
+	// Past half the shorter side, inverted corners would cross and fold the shape over itself
 	float CapInvertedRounding(const ImRect& a_bb, float a_rounding)
 	{
 		return std::min(a_rounding, std::min(a_bb.GetWidth(), a_bb.GetHeight()) * 0.5f);
 	}
 
-	// How far a cut-away corner reaches in from a frame's side, a_depth in from its top or bottom edge. 0 when corners aren't inverted
+	// How far a cut-away corner reaches in from the side, a_depth from the top or bottom. 0 if corners aren't inverted
 	float InvertedCornerReach(const ImRect& a_bb, float a_rounding, float a_depth)
 	{
 		if (!UseInvertedCorners())
@@ -69,7 +69,7 @@ namespace ImGui
 
 	namespace
 	{
-		// Corner flags work as they do for AddRectFilled, so corners left out stay square
+		// Corner flags work the same as AddRectFilled's
 		void AddInvertedRectFilled(ImDrawList* dl, const ImRect& bb, ImU32 col, float rounding, ImDrawFlags a_flags = ImDrawFlags_None)
 		{
 			if ((a_flags & ImDrawFlags_RoundCornersMask_) == 0)
@@ -128,7 +128,7 @@ namespace ImGui
 			a_drawList->AddRect(a_bb.Min, a_bb.Max, a_col, a_rounding, 0, a_thickness);
 	}
 
-	// The themed fill with the picture's UVs laid over it, so the cut-away corners clip it as they clip a frame
+	// A themed fill with the picture's UVs over it, so it's clipped to the theme's corners
 	void AddThemedImage(ImDrawList* a_drawList, ImTextureID a_tex, const ImRect& a_bb, const ImVec2& a_uv0, const ImVec2& a_uv1, ImU32 a_col, float a_rounding, ImDrawFlags a_flags)
 	{
 		if (!UseInvertedCorners() || a_rounding <= 0.0f) {
@@ -142,7 +142,7 @@ namespace ImGui
 		a_drawList->PopTexture();
 	}
 
-	// The colours ImGui uses for the parts of a window it draws in Begin(). Cleared for a themed window, which draws them itself
+	// The parts of a window ImGui draws in Begin(). Made transparent for themed windows, which draw their own
 	static constexpr ImGuiCol s_themedWindowCols[] = {
 		ImGuiCol_Border,
 		ImGuiCol_ResizeGrip, ImGuiCol_ResizeGripHovered, ImGuiCol_ResizeGripActive,                   // in the cut-away corner
@@ -150,7 +150,7 @@ namespace ImGui
 		ImGuiCol_ScrollbarBg, ImGuiCol_ScrollbarGrab, ImGuiCol_ScrollbarGrabHovered, ImGuiCol_ScrollbarGrabActive  // full length, into the corners
 	};
 
-	// Shortens a scrollbar's track along a_axis so it stays out of a_outer's cut-away corners of radius a_r
+	// Shortens a scrollbar's track along a_axis to stay out of a_outer's cut-away corners (a_r is their radius)
 	static void KeepTrackClearOfCorners(ImRect& a_track, ImGuiAxis a_axis, const ImRect& a_outer, float a_r)
 	{
 		if (a_r <= 0.0f)
@@ -158,7 +158,7 @@ namespace ImGui
 
 		const ImGuiAxis across = a_axis == ImGuiAxis_X ? ImGuiAxis_Y : ImGuiAxis_X;
 		for (const float side : { a_outer.Min[across], a_outer.Max[across] }) {
-			// How close the track comes to this side, and so how far the corners on it reach along the track
+			// How close the track is to this side, and so how far the corners reach into it
 			const float gap = side < a_track.Min[across] ? a_track.Min[across] - side :
 			                  side > a_track.Max[across] ? side - a_track.Max[across] :
 			                                               0.0f;
@@ -171,8 +171,7 @@ namespace ImGui
 		}
 	}
 
-	// ImGui's scrollbar, redrawn over the themed background and shortened where it would run into a cut corner,
-	// its own or the window's it sits in. ImGui still handles it, along its full length
+	// Redraws ImGui's scrollbar over the themed background, shortened to clear any cut corners. ImGui still handles the input
 	static void DrawThemedScrollbar(ImGuiWindow* a_window, ImGuiAxis a_axis, float a_cornerR)
 	{
 		ImGuiContext&     g     = *GImGui;
@@ -192,7 +191,7 @@ namespace ImGui
 		ImDrawList* dl = a_window->DrawList;
 		AddThemedRectFilled(dl, frame, GetColorU32(ImGuiCol_ScrollbarBg), style.ScrollbarRounding);
 
-		// The same sums as ImGui's ScrollbarEx(), on the shortened track
+		// Same maths as ImGui's ScrollbarEx(), on the shortened track
 		ImRect bb = frame;
 		bb.Expand(ImVec2(-ImClamp(IM_TRUNC((frame.GetWidth() - 2.0f) * 0.5f), 0.0f, 3.0f), -ImClamp(IM_TRUNC((frame.GetHeight() - 2.0f) * 0.5f), 0.0f, 3.0f)));
 		const float trackLen = bb.Max[a_axis] - bb.Min[a_axis];
@@ -217,7 +216,7 @@ namespace ImGui
 		AddThemedRectFilled(dl, grab, GetColorU32(col), style.ScrollbarRounding);
 	}
 
-	// ImGui's highlight on the edge being hovered or dragged, stopping short of the cut corners
+	// ImGui's highlight on a hovered or dragged edge, stopping short of the cut corners
 	static void DrawThemedResizeEdge(ImGuiWindow* a_window, float a_cornerR)
 	{
 		ImGuiContext& g    = *GImGui;
@@ -254,14 +253,13 @@ namespace ImGui
 		a_window->DrawList->AddLine(a, b, GetColorU32(col), t);
 	}
 
-	// ImGui's resize grips, tucked into the curve of the bottom corners. ImGui still takes the drag from its own
-	// square in the corner, which these overlap, so they light up from that same square
+	// ImGui's resize grips, tucked into the curve of the bottom corners. ImGui still handles the drag, so use its hit area
 	static void DrawThemedResizeGrips(ImGuiWindow* a_window, float a_cornerR)
 	{
 		ImGuiContext& g  = *GImGui;
 		const ImRect  bb = a_window->Rect();
 
-		// ImGui's sizes for the grip and the square that takes it
+		// ImGui's own sizes for the grip and its hit area
 		const float drawSize  = IM_TRUNC(std::max(g.FontSize * 1.35f, a_window->WindowRounding + 1.0f + g.FontSize * 0.2f));
 		const float hoverSize = IM_TRUNC(drawSize * 0.75f);
 		const bool  overUs    = g.ActiveId == 0 && g.HoveredWindow && g.HoveredWindow->RootWindow == a_window;
@@ -269,7 +267,7 @@ namespace ImGui
 		const float in   = a_cornerR * 0.70710678f + a_window->WindowBorderSize;
 		const float size = std::floor(g.FontSize * 0.6f);
 
-		// Bottom-right, then bottom-left, which ImGui only has when windows resize from their edges
+		// Bottom-right, then bottom-left. ImGui only has the second when windows resize from their edges
 		const int grips = g.IO.ConfigWindowsResizeFromEdges ? 2 : 1;
 		for (int n = 0; n < grips; ++n) {
 			const float  dir    = n == 0 ? -1.0f : 1.0f;  // inwards from the corner
@@ -280,7 +278,7 @@ namespace ImGui
 			const bool    held    = g.ActiveId == id;
 			const bool    hovered = g.HoveredId == id || (overUs && square.Contains(g.IO.MousePos));
 
-			// Like ImGui, the bottom-left one only shows while it's in use
+			// Like ImGui, only show the bottom-left one while it's in use
 			if (n == 1 && !held && !hovered)
 				continue;
 
@@ -292,8 +290,7 @@ namespace ImGui
 
 	bool PushThemedWindowBg(ThemedWindow a_kind)
 	{
-		// A child that isn't rounded itself is still taken over inside a rounded window, so its scrollbar can stay
-		// clear of the window's corners. Its square corners are drawn as ImGui would
+		// Square children in a rounded window are still themed, so their scrollbars stay clear of the window's corners
 		const ImGuiStyle& style    = GetStyle();
 		const float       rounding = a_kind == ThemedWindow::kChild ? std::max(style.ChildRounding, style.WindowRounding) :
 		                             a_kind == ThemedWindow::kPopup ? style.PopupRounding :
@@ -318,14 +315,11 @@ namespace ImGui
 		if (window->SkipItems)
 			return;
 
-		// Drawn before anything else in the window, so its contents go on top. Begin() has already clipped the draw list to the inside of
-		// the window, so it's opened back up to the whole window. A child stays within what its parent shows, so a child scrolled part way
-		// out of view isn't drawn over its parent's border. A child's rounding and border size are already its own, from ChildRounding
-		// and ChildBorderSize
+		// Drawn first, so the window's contents go on top. Begin() has already clipped to the inside of the window, so widen that to the
+		// whole window. Children stay clipped to their parent, so they don't draw over its border when scrolled
 		const bool   isChild  = (window->Flags & ImGuiWindowFlags_ChildWindow) != 0;
 		const bool   isPopup  = !isChild && (window->Flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) != 0;
-		// On whole pixels, as an auto-sized window such as a tooltip can end part way through one, which the clip below would cut its
-		// right and bottom borders at
+		// Whole pixels, as auto-sized windows (e.g. tooltips) can end partway through one, which would clip their right and bottom borders
 		const ImRect bb       = { ImFloor(window->Pos), ImFloor(window->Pos + window->Size) };
 		const float  rounding = window->WindowRounding;
 		const float  cornerR  = CapInvertedRounding(bb, rounding);
@@ -363,9 +357,8 @@ namespace ImGui
 
 	bool BeginChildClearOfCorners(const char* a_id, const ImVec2& a_size, ImGuiChildFlags a_childFlags, ImGuiWindowFlags a_windowFlags)
 	{
-		// Contents start the padding in from the edges, so it's grown until a widget's border, whose black half reaches outward,
-		// clears the child's own with a little gap, and the top-left content corner clears deep cut-away corners, as the title
-		// bar's icons are moved in. Only with a border, as without one ImGui gives no padding and the child is just a layout box
+		// Grow the padding until widgets clear the child's own border and any deep cut-away corners. Only with a border, as ImGui doesn't
+		// pad borderless children, and they're just layout boxes
 		bool padded = false;
 		if (a_childFlags & ImGuiChildFlags_Borders) {
 			const ImGuiStyle& style = GetStyle();
@@ -375,7 +368,7 @@ namespace ImGui
 			GetBorderThickness(GetUserStyleVar(USER_STYLE::kButtonBorderSize), tColor, tBlack);
 			float clear = std::ceil(style.ChildBorderSize + tBlack + style.ItemSpacing.y * 0.5f);
 
-			const float r = style.ChildRounding;  // a child's cut, see PopThemedWindowBg
+			const float r = style.ChildRounding;  // see PopThemedWindowBg
 			if (UseInvertedCorners() && r > 0.0f && pad.x * pad.x + pad.y * pad.y < r * r)
 				clear = std::max(clear, std::ceil(r * 0.70710678f));  // the corner's reach along its diagonal
 
@@ -400,13 +393,13 @@ namespace ImGui
 
 	bool BeginPopupThemed(const char* a_id, ImGuiWindowFlags a_flags)
 	{
-		// ImGui::BeginPopup(), which always fits the popup to its contents
+		// ImGui::BeginPopup() always fits the popup to its contents, so do it here
 		ImGuiContext& g = *GImGui;
 		if (g.OpenPopupStack.Size <= g.BeginPopupStack.Size) {
 			g.NextWindowData.ClearFlags();
 			return false;
 		}
-		// A size set beforehand is kept, and the popup scrolls within it
+		// Keep a size that's already set, and scroll within it
 		if (g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize)
 			a_flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove;
 		else
@@ -416,7 +409,7 @@ namespace ImGui
 		const ImGuiID id     = g.CurrentWindow->GetID(a_id);
 		const bool    themed = PushThemedWindowBg(ThemedWindow::kPopup);
 		const bool    open   = BeginPopupEx(id, a_flags);
-		// A closed popup leaves the current window as the one it's in, which mustn't be given the popup's frame
+		// If the popup's closed, the current window is still its parent, so don't draw on that
 		if (open)
 			PopThemedWindowBg(themed);
 		else if (themed)
@@ -426,14 +419,14 @@ namespace ImGui
 
 	bool BeginComboThemed(const char* a_label, const char* a_preview, ImGuiComboFlags a_flags)
 	{
-		// Solid whatever the theme's text box is, or the rows under an open dropdown show through it
+		// Always solid, or the rows under an open dropdown would show through
 		ImVec4 bg = GetStyleColorVec4(ImGuiCol_PopupBg);
 		bg.w      = 1.0f;
 		PushStyleColor(ImGuiCol_PopupBg, bg);
 
 		const bool themed = PushThemedWindowBg(ThemedWindow::kPopup);
 		const bool open   = BeginCombo(a_label, a_preview, a_flags);
-		// A closed combo leaves the current window as the one it's in, which mustn't be given the dropdown's frame
+		// If the combo's closed, the current window is still its parent, so don't draw on that
 		if (open)
 			PopThemedWindowBg(themed);
 		else if (themed)
@@ -456,7 +449,7 @@ namespace ImGui
 		const ImGuiWindow* window = GetCurrentWindowRead();
 		const ImRect       outer  = window->Rect();
 
-		// The corner's curve plus the border drawn along it
+		// The corner's curve plus its border
 		float r = 0.0f;
 		if (UseInvertedCorners() && window->WindowRounding > 0.0f)
 			r = CapInvertedRounding(outer, window->WindowRounding) + window->WindowBorderSize;
@@ -466,7 +459,7 @@ namespace ImGui
 			return;
 		}
 
-		// The top and bottom of the fill at x, pushed in by any corner it's under
+		// The fill's top and bottom at x, pushed in by any corner there
 		auto span = [&](float a_x, float& a_top, float& a_bottom) {
 			a_top    = a_rect.Min.y;
 			a_bottom = a_rect.Max.y;
@@ -480,8 +473,7 @@ namespace ImGui
 			}
 		};
 
-		// Away from the window's sides the corners can't reach, so that part is one plain fill. Near them it's filled
-		// a pixel column at a time, each cut to the curve, so the corners can take any amount of it without seams
+		// The corners can't reach the middle, so that's a plain fill. Near the sides, fill a pixel column at a time to follow the curve
 		const float plainMin = std::max(a_rect.Min.x, std::ceil(outer.Min.x + r));
 		const float plainMax = std::min(a_rect.Max.x, std::floor(outer.Max.x - r));
 		if (plainMax > plainMin)

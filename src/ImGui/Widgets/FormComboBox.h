@@ -114,7 +114,7 @@ namespace ImGui
 			return false;
 		}
 
-		// OVERLOAD: Sync by EditorID string (Case-Insensitive)
+		// Sync by EditorID (case-insensitive)
 		bool Sync(const std::string& a_edid)
 		{
 			for (size_t i = 0; i < edids.size(); ++i) {
@@ -138,7 +138,6 @@ namespace ImGui
 		}
 
 	private:
-		// members
 		StringMap<T*>            edidForms{};
 		std::vector<std::string> edids{};
 		std::int32_t             index{ 0 };
@@ -240,7 +239,7 @@ namespace ImGui
 			if (a_formID == 0)
 				return;
 
-			// Check the currently active mod list first (fast path)
+			// Check the active mod's list first
 			if (modNameForms[curMod].Sync(a_formID))
 				return;
 
@@ -255,13 +254,13 @@ namespace ImGui
 			}
 		}
 
-		// OVERLOAD: Sync by EditorID string (Case-Insensitive)
+		// Sync by EditorID (case-insensitive)
 		void Sync(const std::string& a_edid)
 		{
 			if (a_edid.empty())
 				return;
 
-			// Check the currently active mod list first
+			// Check the active mod's list first
 			if (modNameForms[curMod].Sync(a_edid))
 				return;
 
@@ -345,7 +344,6 @@ namespace ImGui
 			}
 		}
 
-		// members
 		std::string name;
 		std::string rawName;
 		bool        translated{ false };
@@ -385,7 +383,6 @@ namespace ImGui
 			}
 		}
 
-		// members
 		std::int32_t            modIndex{ 0 };
 		std::string             curMod{ std::string(allMods) };
 		StringMap<std::int32_t> modFormIndices{};

@@ -2,8 +2,7 @@
 
 namespace ImGui
 {
-	// How an image is loaded, as FUCK::ImageRequest has it. With a cache path, a copy saved there earlier is loaded instead, and a
-	// new one is saved after loading
+	// Same as FUCK::ImageRequest. With a cache path, a saved copy is loaded if there is one, or a new one's saved after loading
 	struct ImageOptions
 	{
 		float           scale   = 1.0f;
@@ -16,7 +15,7 @@ namespace ImGui
 
 	struct Texture
 	{
-		// Background loads report their progress here. Anything else is drawn once loaded
+		// For background loads. Anything else is ready once it's loaded
 		enum class State : std::uint8_t
 		{
 			kLoading,
@@ -52,13 +51,11 @@ namespace ImGui
 
 		bool LoadWith(const ImageOptions& a_options);
 
-		// Getters
 		[[nodiscard]] const std::wstring&       GetPath() const { return path; }
 		[[nodiscard]] ID3D11ShaderResourceView* GetSRView() const { return state.load() == State::kReady ? srView.Get() : nullptr; }
 		[[nodiscard]] const ImVec2&             GetSize() const { return size; }
 		[[nodiscard]] bool                      IsLoaded() const { return srView != nullptr; }
 
-		// members
 		std::wstring                           path{};
 		ComPtr<ID3D11ShaderResourceView>       srView{ nullptr };
 		std::shared_ptr<DirectX::ScratchImage> image{ nullptr };
@@ -72,7 +69,7 @@ namespace ImGui
 		bool CreateView();
 	};
 
-	// Loads textures on background threads, so a gallery can fill in without stalling the frame
+	// Loads textures on background threads, so galleries don't stall the frame
 	namespace ImageLoader
 	{
 		struct Request
@@ -82,14 +79,14 @@ namespace ImGui
 			bool                     urgent = false;
 		};
 
-		// Queues the load and returns at once. The texture's state is kLoading until it's ready or has failed
+		// Queues the load and returns. The texture's state is kLoading until it's done
 		void Queue(Request a_request);
 
-		// Drops a load that hasn't started. One already loading finishes and is freed with its last owner
+		// Drops a load that hasn't started. One that has will finish, and is freed with its last owner
 		void Cancel(const Texture* a_texture);
 	}
 
-	// Saves parts of a frame to .png files, for FUCK::CaptureFrame()
+	// Saves parts of a frame as .png files, for FUCK::CaptureFrame()
 	namespace Capture
 	{
 		struct Request
@@ -105,7 +102,7 @@ namespace ImGui
 
 		void Queue(Request a_request);
 
-		// Takes what's queued from the render target being drawn to, before FUCK's UI is. Written out on a background thread
+		// Captures what's queued from the current render target, before FUCK's UI is drawn. Saves on a background thread
 		void OnFrame(ID3D11Device* a_device, ID3D11DeviceContext* a_context);
 	}
 }

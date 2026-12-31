@@ -124,7 +124,7 @@ namespace ImGui
 
 	float Styles::GetVar(USER_STYLE a_style) const
 	{
-		// Follow the current font size, so PushScale and PushFont reach button borders and rounding too
+		// Follow the current font size, so PushScale and PushFont affect button borders and rounding too
 		float scale = ImGui::GetCurrentContext() ? GetDynamicWidgetScale() : Renderer::GetResolutionScale() * FUCKMan::GetSingleton()->GetActiveScale();
 
 		switch (a_style) {
@@ -504,7 +504,7 @@ namespace ImGui
 		ImGuiStyle& style  = GetStyle();
 		auto&       colors = style.Colors;
 
-		// Base scale is resolution only — userScale is applied per-content-region in FUCKMan
+		// Base scale is resolution only. userScale is applied per-content-region in FUCKMan
 		float scale = Renderer::GetResolutionScale();
 
 		style.WindowPadding     = ImVec2(user.windowPadding.x * scale, user.windowPadding.y * scale);
@@ -529,7 +529,7 @@ namespace ImGui
 		style.PopupRounding     = user.popupRounding * scale;
 		style.ScrollbarRounding = user.scrollbarRounding * scale;
 		style.GrabRounding      = user.grabRounding * scale;
-		style.TabRounding       = user.buttonRounding * scale;  // tabs share button rounding, as the editor labels it
+		style.TabRounding       = user.buttonRounding * scale;  // tabs share button rounding, like the editor's label says
 
 		colors[ImGuiCol_WindowBg] = user.background;
 		colors[ImGuiCol_ChildBg]  = user.childBG;

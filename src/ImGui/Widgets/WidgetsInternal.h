@@ -9,33 +9,31 @@
 
 #include "API/IconsFontAwesome6.h"
 
-// Shared between the files in ImGui/Widgets. Not part of Widgets.h, so plugins and the rest of FUCK don't see it
+// Shared between the files in ImGui/Widgets. Not in Widgets.h, so nothing else sees it
 namespace ImGui::WidgetsDetail
 {
 	// --- Corners.cpp ---
 	void PathInvertedCorner(ImDrawList* dl, ImVec2 center, float radius, float a_min, float a_max, int num_segments = 12);
 	void AddInvertedRect(ImDrawList* dl, const ImRect& bb, ImU32 col, float rounding, float thickness);
 
-	// Inverted corners from opposite sides cross past half the shorter side, folding the shape over itself
+	// Past half the shorter side, inverted corners would cross and fold the shape over itself
 	float CapInvertedRounding(const ImRect& a_bb, float a_rounding);
 
-	// How far a cut-away corner reaches in from a frame's side, a_depth in from its top or bottom edge. 0 when corners aren't inverted
+	// How far a cut-away corner reaches in from the side, a_depth from the top or bottom. 0 if corners aren't inverted
 	float InvertedCornerReach(const ImRect& a_bb, float a_rounding, float a_depth);
 
-	// How far in from a frame's top or bottom edge something a_inset in from its side clears a cut-away corner,
-	// so a window's padding can grow with deep corners. 0 when corners aren't inverted
+	// The padding needed at the top or bottom for something a_inset from the side to clear a cut-away corner. 0 if corners aren't inverted
 	float InvertedCornerClearance(float a_rounding, float a_inset);
 
 	// --- Common.cpp ---
-	// Round rather than floor, so scaled-down borders don't lose up to a whole pixel.
+	// Round instead of floor, so scaled-down borders don't lose up to a whole pixel.
 	// The black outline is three quarters of the coloured border, matching vanilla's buttons
 	void GetBorderThickness(float a_borderSize, float& a_colour, float& a_black);
 
-	// A border at least as thick as its rounding leaves the inside corner square, so keep rounding to
-	// twice the border, giving an inner curve about as wide as the border. Zero stays square
+	// If the border's as thick as the rounding, the inside corner ends up square. Keep rounding to at least twice the border. Zero stays square
 	float KeepInnerCurve(float a_rounding);
 
-	// Scaled the same way as button rounding, so frames meant to match buttons curve alike at any scale
+	// Scales the same way as button rounding, so they match at any size
 	float GetFrameRounding();
 
 	// --- Colours.cpp, Sliders.cpp ---
@@ -77,7 +75,7 @@ namespace ImGui::WidgetsDetail
 
 		ImVec2 nextItemCursor = GetCursorPos();
 
-		// insetSides matches the top/bottom inset, for widgets that draw up to their edges
+		// Same as the top/bottom inset, for widgets that draw up to their edges
 		float offX = insetSides ? tColor : 0.0f;
 
 		SetCursorScreenPos(screenPos + ImVec2(offX, offY));
@@ -95,7 +93,7 @@ namespace ImGui::WidgetsDetail
 
 		bool result = drawWidget(id.c_str());
 
-		// Snapshot inner widget item data, as the Dummy() below would otherwise replace it as the last item
+		// Save the inner widget's item data, as the Dummy() below would replace it
 		ImGuiLastItemData innerItem = GImGui->LastItemData;
 
 		bool hovered = bgHovered || IsItemHovered();
@@ -135,7 +133,7 @@ namespace ImGui::WidgetsDetail
 
 		Dummy(ImVec2(0.0f, 0.0f));
 
-		// Restore inner widget state, but report the framed bounds as the item rect
+		// Restore the inner widget, but use the framed bounds as the item rect
 		innerItem.Rect       = bb;
 		GImGui->LastItemData = innerItem;
 

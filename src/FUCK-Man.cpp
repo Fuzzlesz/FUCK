@@ -18,7 +18,7 @@
 
 #include "API/IconsFontAwesome6.h"
 
-// Auto-Close list for Game Menus
+// Game menus that close FUCK
 static constexpr std::array<std::string_view, 18> s_closeOnOpen = {
 	RE::ContainerMenu::MENU_NAME.data(),   RE::JournalMenu::MENU_NAME.data(),
 	RE::InventoryMenu::MENU_NAME.data(),   RE::MapMenu::MENU_NAME.data(),
@@ -35,7 +35,7 @@ namespace
 {
 	using Config = FUCKMan::FUCKConfig;
 
-	// FUCK's settings and their INI keys. Only values that differ from the shipped settings.ini are written to the user's INI
+	// FUCK's settings and their INI keys. Only values that differ from the shipped settings.ini are saved
 	const FUCK::INI::Fields<Config> kSettingsFields{ "Settings", {
 		{ "iGlobalPauseType",       &Config::globalPauseType       },
 		{ "iInjectSystemMenu",      &Config::injectSystemMenu      },
@@ -93,7 +93,7 @@ void FUCKMan::UnregisterWindow(FUCK::IWindow* a_window)
 	if (!a_window)
 		return;
 
-	// Out of the snapshot straight away, so EnumerateHUDWidgets() doesn't hand it out before the flush
+	// Take it out of the snapshot right away, so EnumerateHUDWidgets() can't return it before the flush
 	{
 		std::lock_guard lock(_snapshotLock);
 		std::erase(_windowSnapshot, a_window);
@@ -103,7 +103,7 @@ void FUCKMan::UnregisterWindow(FUCK::IWindow* a_window)
 	_pendingCommands.push_back({ PendingCommand::Type::kRemoveWindow, nullptr, a_window });
 }
 
-// Queued with registrations, so it's safe from any thread and the rebuild includes tools registered alongside it
+// Queued with registrations, so it's safe from any thread and includes any tools registered with it
 void FUCKMan::RefreshTools()
 {
 	std::lock_guard lock(_pendingLock);
@@ -154,8 +154,7 @@ void FUCKMan::FlushPendingRegistrations()
 				auto* win = cmd.window;
 				auto  it  = std::find(_windows.begin(), _windows.end(), win);
 				if (it != _windows.end()) {
-					// Only what the window was doing is dropped. Where the user put it is kept, so it's still saved,
-					// and a window registered again later comes back where it was
+					// Only drop its live state. The user's layout is kept, so it still saves and comes back if the window's registered again
 					std::string key = std::format("{}|{}", win->PluginName(), win->Id());
 					if (auto st = s_windowStates.find(key); st != s_windowStates.end()) {
 						WindowState kept;
@@ -173,13 +172,13 @@ void FUCKMan::FlushPendingRegistrations()
 				break;
 			}
 		case PendingCommand::Type::kRefreshTools:
-			// The layout reads each tool's name, group and visibility when it's rebuilt
+			// The layout reads each tool's name, group, and visibility on rebuild
 			MarkLayoutDirty();
 			break;
 		}
 	}
 
-	// The windows may have changed, so refresh the copy other threads list them from
+	// Refresh the copy other threads read
 	std::lock_guard lock(_snapshotLock);
 	_windowSnapshot = _windows;
 }
@@ -193,7 +192,7 @@ void FUCKMan::EnumerateHUDWidgets(void* a_userdata, void (*a_callback)(const cha
 	if (!a_callback)
 		return;
 
-	// Copied out, so the callback can call back into FUCK without holding the lock
+	// Copied, so the callback can call back into FUCK without holding the lock
 	std::vector<FUCK::IWindow*> windows;
 	{
 		std::lock_guard lock(_snapshotLock);
@@ -221,7 +220,7 @@ void FUCKMan::SetWindowAlphaOverride(const char* a_pluginName, const char* a_win
 
 float FUCKMan::GetHUDWidgetAlpha(const FUCK::IWindow* a_win, FUCK::WindowFlags a_flags) const
 {
-	// Only HUD widgets take it, and an editable one stays fully shown while the FUCK menu is open, so it can be placed
+	// Only applies to HUD widgets. Editable ones stay fully visible while the FUCK menu is open, so they can be placed
 	if (!(a_flags & FUCK::WindowFlags::kHideWithHUD))
 		return 1.0f;
 	if (_isOpen && (a_flags & FUCK::WindowFlags::kEditable))
@@ -246,8 +245,7 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 
 	FUCK::WindowFlags userFlags = win->GetFlags();
 
-	// Check 'tm' console command. Flat only: see the same VR gate in
-	// Draw()'s main workspace menu render pass.
+	// Check 'tm' console command. Flat only, same as in Draw()
 	if (!REL::Module::IsVR() && !(userFlags & FUCK::WindowFlags::kRenderDuringTM)) {
 		if (auto ui = RE::UI::GetSingleton()) {
 			if (!ui->IsShowingMenus())
@@ -255,7 +253,6 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 		}
 	}
 
-	// Check game menu and camera states.
 	if (userFlags & FUCK::WindowFlags::kCloseOnGameMenu) {
 		if (auto ui = RE::UI::GetSingleton()) {
 			for (const auto& m : s_closeOnOpen) {
@@ -267,7 +264,7 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 
 		if (auto camera = RE::PlayerCamera::GetSingleton(); camera && camera->currentState) {
 			const auto activeID = camera->currentState->id;
-			// VR inserts kVR before kThirdPerson, shifting kBleedout; kVATS/kAutoVanity are unshifted
+			// VR inserts kVR before kThirdPerson, shifting kBleedout. kVATS/kAutoVanity are unshifted
 			const auto bleedoutID = REL::Module::IsVR() ? RE::CameraState::kVRBleedout : RE::CameraState::kBleedout;
 			if (activeID == RE::CameraState::kVATS ||
 				activeID == bleedoutID             ||
@@ -277,8 +274,7 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 		}
 	}
 
-	// Hide while the game hides its HUD, or while a HUD manager has faded it right out.
-	// An editable window stays while the FUCK menu is open, so it can still be placed
+	// Hide with the game's HUD, or if a HUD manager faded it out. Editable windows stay while the FUCK menu is open, so they can be placed
 	if ((userFlags & FUCK::WindowFlags::kHideWithHUD) && !(_isOpen && (userFlags & FUCK::WindowFlags::kEditable))) {
 		if (IsGameHUDHidden() || GetHUDWidgetAlpha(win, userFlags) <= 0.001f)
 			return true;
@@ -287,7 +283,7 @@ bool FUCKMan::IsWindowSuppressed(const FUCK::IWindow* win) const
 	return false;
 }
 
-// The vanilla HUD's modes in which it shows as normal. The same set SkyUI widgets show in by default
+// HUD modes that count as normal gameplay. The same set SkyUI widgets use by default
 static bool IsGameplayHUDMode(std::string_view a_mode)
 {
 	return a_mode == "All"         ||
@@ -298,20 +294,18 @@ static bool IsGameplayHUDMode(std::string_view a_mode)
 	       a_mode == "WarHorseMode";
 }
 
-// Whether the game has hidden its HUD. Reads Scaleform, so call it on the UI thread only
+// Whether the game has hidden its HUD. Reads Scaleform, so only call this on the UI thread
 static bool ReadGameHUDHidden(bool a_skipOwnPush)
 {
 	auto* ui = RE::UI::GetSingleton();
 	if (!ui)
 		return false;
 
-	// No HUD at all, or the game has hidden its movie outright
 	auto hud = ui->GetMenu<RE::HUDMenu>();
 	if (!hud || !hud->uiMovie || !hud->uiMovie->GetVisible())
 		return true;
 
-	// The intro cart ride and scenes don't open menus, they switch the HUD's mode ("CartMode", "MovementDisabled", ...).
-	// The last entry is the current one
+	// The intro cart ride and scenes switch the HUD's mode instead of opening menus ("CartMode", ...). The last entry is the current one
 	RE::GFxValue modes;
 	if (!hud->uiMovie->GetVariable(&modes, "_root.HUDMovieBaseInstance.HUDModes") || !modes.IsArray())
 		return false;  // Can't tell, so hide nothing
@@ -324,7 +318,7 @@ static bool ReadGameHUDHidden(bool a_skipOwnPush)
 
 		const std::string_view mode = entry.GetString();
 
-		// FUCK's own push, hiding the HUD under its menu. The mode beneath it is the game's
+		// Skip FUCK's own push to find the game's mode underneath
 		if (skip && mode == "WorldMapMode") {
 			skip = false;
 			continue;
@@ -344,7 +338,7 @@ static bool ReadGameHUDHidden(bool a_skipOwnPush)
 
 void FUCKMan::RefreshGameHUDState()
 {
-	// One reading in flight at a time, so the result is at most a frame old
+	// One reading at a time, so the result is at most a frame old
 	if (_hudReadQueued.exchange(true))
 		return;
 
@@ -354,7 +348,7 @@ void FUCKMan::RefreshGameHUDState()
 		return;
 	}
 
-	// FUCK pushes WorldMapMode itself while its menu or a kHideHUD window is open (flat only). Read past it
+	// FUCK pushes WorldMapMode itself while its menu or a kHideHUD window is open (flat only), so skip that one
 	const bool skipOwnPush = _isHudHidden && !REL::Module::IsVR();
 
 	tasks->AddUITask([this, skipOwnPush]() {
@@ -371,7 +365,6 @@ void FUCKMan::UpdateGameState()
 	bool targetHideHUD = false;
 	bool targetVanity  = _isVanityBlocked || !_apiVanityBlockers.empty() || MANAGER(Camera)->BlocksVanity();
 
-	// Main menu state.
 	if (_isOpen) {
 		targetVanity  = true;
 		targetHideHUD = true;
@@ -381,7 +374,7 @@ void FUCKMan::UpdateGameState()
 			targetHard = true;
 	}
 
-	// Window overrides (skip if suppressed by game state).
+	// Window overrides (skip if suppressed by game state)
 	for (auto* win : _windows) {
 		if (!IsWindowSuppressed(win)) {
 			FUCK::WindowFlags f = win->GetFlags();
@@ -399,21 +392,17 @@ void FUCKMan::UpdateGameState()
 		}
 	}
 
-	// By the keyboard, as a paused movie wouldn't act on the keys a kPassKeyboardToGame window lets through.
+	// Goes by the keyboard, as a paused movie wouldn't respond to keys a kPassKeyboardToGame window lets through
 	const bool blockInput = IsKeyboardBlocked();
 	const bool cameraOnly = blockInput && MANAGER(Camera)->IsBlockingInput() && !IsInputBlocked(false);
 
-	// Apply States
-	// Draw() gets here on the render thread, Close() and the input hook on others. Everything above asks the windows,
-	// which is other mods' code, so the lock starts after it.
+	// Apply states. This can run on several threads. Only lock now, as the code above calls into other mods' windows
 	std::lock_guard lock(_gameStateLock);
 
 	// HUD
 	if (targetHideHUD != _isHudHidden) {
-		// Flat only: there the menu draws over the game HUD, so it borrows the
-		// WorldMapMode push to hide it. In VR the menu lives on ImGuiVRHelper's
-		// in-scene panel instead, and mods that watch HUD-mode messages (e.g.
-		// KillFeed) would misread the push as the world map opening.
+		// Flat only: the menu draws over the game HUD, so borrow WorldMapMode to hide it. In VR, the menu has its own panel, and mods that
+		// watch HUD modes (e.g. KillFeed) would think the map had opened
 		if (!REL::Module::IsVR()) {
 			targetHideHUD ? RE::SendHUDMessage::PushHUDMode("WorldMapMode") : RE::SendHUDMessage::PopHUDMode("WorldMapMode");
 		}
@@ -447,8 +436,7 @@ void FUCKMan::UpdateGameState()
 		RE::PlayerCamera::GetSingleton()->GetRuntimeData2().idleTimer = 0.0f;
 	}
 
-	// RaceMenu's movie handles sculpt mouse releases and schedules the slider reload after loading a preset.
-	// Input stays filtered while the movie advances.
+	// Keep RaceMenu's movie running, as it handles releasing the mouse after sculpting, and reloads its sliders after loading a preset
 	if (auto ui = RE::UI::GetSingleton()) {
 		if (blockInput) {
 			for (auto& [name, entry] : ui->menuMap) {
@@ -549,7 +537,7 @@ bool FUCKMan::ProcessAsyncInput(const RE::InputEvent* const* a_event)
 	}
 
 	if (!consumed) {
-		// Window input (skip suppressed windows).
+		// Window input (skip suppressed windows)
 		for (auto* win : _windows) {
 			if (!IsWindowSuppressed(win) && win->OnAsyncInput(a_event)) {
 				consumed = true;
@@ -658,11 +646,10 @@ bool FUCKMan::ShouldRender() const
 	if (_suspendRendering)
 		return false;
 
-	// Keep rendering if the main menu is open.
 	if (_isOpen)
 		return true;
 
-	// Keep render loop active for open windows to maintain ImGui context across load screens.
+	// Keep rendering open windows to maintain ImGui's context across load screens
 	for (const auto* win : _windows) {
 		if (win->IsOpen())
 			return true;
@@ -689,8 +676,7 @@ bool FUCKMan::ShouldRenderExclusive() const
 
 bool FUCKMan::ShouldRenderPassthrough() const
 {
-	// Independent of _isOpen: these live on their own always-on HUD panel in
-	// VR, so they render whether or not the main menu happens to be open too.
+	// Not affected by _isOpen, as these have their own always-on HUD panel in VR
 	if (_suspendRendering)
 		return false;
 
@@ -717,7 +703,7 @@ bool FUCKMan::IsMenuKey(ImGuiKey a_key) const
 	if (!_menuTakesKeys)
 		return false;
 
-	// The keys that close the menu are always its own, and the rest go to a window only while it's focused
+	// Keys that close the menu always belong to it. The rest go to a window only while it's focused
 	return a_key == ImGuiKey_Escape || a_key == ImGuiKey_GamepadFaceRight || !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 }
 
@@ -773,7 +759,7 @@ bool FUCKMan::IsCursorForced() const
 bool FUCKMan::HasWindowWithFlag(FUCK::WindowFlags a_flag) const
 {
 	for (const auto* win : _windows) {
-		// Deliberately skips IsWindowSuppressed. Used internally to check intended window behaviors.
+		// Skips IsWindowSuppressed on purpose, as this checks what open windows ask for
 		if (win->IsOpen() && (win->GetFlags() & a_flag)) {
 			return true;
 		}
@@ -836,7 +822,7 @@ void FUCKMan::Close()
 	ImGui::ClearNavState();
 	ImGui::PlayAudio(ImGui::Audio::kCancel);
 
-	// Anything still waiting is written now, rather than half a second from now
+	// Write anything still waiting now, instead of half a second later
 	FlushWorkspace(true);
 }
 
@@ -875,8 +861,8 @@ void FUCKMan::SelectTool(FUCK::ITool* a_tool)
 	_activeTool->OnOpen();
 }
 
-// Vanilla DirectionHandler repeat timings. Some weird interactions have led to keys spamming. A lot of logging and testing of input code
-// has led seemingly to the conclusion that the DirectionHandler is being zeroed out by some other code, and this is a workaround to restore it when it's caught.
+// Vanilla DirectionHandler repeat timings. Some weird interactions have led to keys spamming. After a lot of logging and testing, it
+// seems other code is zeroing out the DirectionHandler, so this restores it when it's caught
 namespace DirectionRepeat
 {
 	static constexpr std::ptrdiff_t kDelayOffset    = 0x14;
@@ -887,7 +873,7 @@ namespace DirectionRepeat
 
 	static RE::MenuEventHandler* GetHandler()
 	{
-		// Layout only verified on flat.
+		// Layout only verified on flat
 		if (REL::Module::IsVR())
 			return nullptr;
 
@@ -933,7 +919,7 @@ EventResult FUCKMan::ProcessEvent(const RE::MenuOpenCloseEvent* a_event, RE::BST
 
 	DispatchMenuEvent(a_event->menuName.c_str(), a_event->opening);
 
-	// The console opened over the menu takes the input back, and one shut beneath it leaves nothing to sit over
+	// The console takes input back if it's opened over the menu. Once it closes, there's nothing to be over
 	if (a_event->menuName == RE::Console::MENU_NAME)
 		_overConsole = false;
 
@@ -1081,7 +1067,7 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 		}
 	}
 
-	// A twentieth a step, as the UI Scale slider steps
+	// The same steps as the UI Scale slider
 	const bool reset = _scaleReset.exchange(false);
 	if (const int steps = _scaleSteps.exchange(0); steps != 0 || reset) {
 		constexpr float STEP = 0.05f;
@@ -1099,7 +1085,7 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 	// Writes the workspace once changes have settled
 	FlushWorkspace();
 
-	// Draw stops being called once nothing is shown, so whatever's still waiting is written as the last thing closes
+	// Draw() stops once nothing's shown, so write anything still waiting as the last window closes
 	struct FlushWhenHidden
 	{
 		FUCKMan* manager;
@@ -1118,17 +1104,16 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 		return;
 	}
 
-	// The game's HUD state, for kHideWithHUD windows
+	// For kHideWithHUD windows
 	RefreshGameHUDState();
 
 	UpdateGameState();
 
-	// Before any window is drawn, so it decides who gets the mouse this frame
+	// Decide who gets the mouse before any windows are drawn
 	if (_isOpen)
 		ClaimEditHandleHover();
 
-	// If the user hides menus via 'tm', the Skyrim Scaleform cursor becomes invisible.
-	// We force ImGui to draw its own cursor so KBM users aren't clicking blind. Flatrim only.
+	// The game's cursor goes invisible if the user hides menus via 'tm', so draw ImGui's instead. Flatrim only
 	bool menusHidden = false;
 	if (!REL::Module::IsVR()) {
 		if (auto ui = RE::UI::GetSingleton()) {
@@ -1142,8 +1127,7 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 		ImGui::GetIO().MouseDrawCursor = false;
 	}
 
-	// ImGui's tooltips sit past the mouse by an offset it scales with this, so they clear the game cursor. Only while the
-	// cursor is what places them, as gamepad navigation anchors them to the item instead
+	// ImGui offsets tooltips from the mouse by this scale, so they clear the game's cursor. Gamepad ones are anchored to the item
 	{
 		const auto* input        = Input::Manager::GetSingleton();
 		const bool  cursorPlaces = input->IsInputKBM() || input->IsCursorMovedByJoystick();
@@ -1151,7 +1135,7 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 		ImGui::GetStyle().MouseCursorScale = cursorPlaces ? input->GetCursorScale() : 1.0f;
 	}
 
-	// Global mouse click detection for auto-closing flyout windows
+	// For auto-closing flyout windows
 	bool        isAnyMouseDown    = MANAGER(Input)->IsInputDown(Input::Keymap::kMBBase) || MANAGER(Input)->IsInputDown(Input::Keymap::kMBBase + 1);
 	static bool s_wasAnyMouseDown = false;
 	bool        globalMouseClick  = isAnyMouseDown && !s_wasAnyMouseDown;
@@ -1159,11 +1143,11 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 
 	const LayoutMetrics m = CalcLayoutMetrics();
 
-	// Belongs on the exclusive-focus panel only.
+	// These go on the exclusive-focus panel only
 	if (!a_passthroughOnly && (_activeTool || ShouldRender()))
 		DrawOverlays(m, menusHidden);
 
-	// A quick tap can close the menu before the press is drawn, so it keeps the keys for one draw more
+	// A quick tap can close the menu before the press is drawn, so keep the keys for one more draw
 	_menuTakesKeys = std::exchange(_wasOpenLastDraw, _isOpen) || _isOpen;
 	DrawPluginWindows(m, a_passthroughOnly, globalMouseClick);
 	_menuTakesKeys = false;
@@ -1174,7 +1158,7 @@ void FUCKMan::Draw(bool a_passthroughOnly)
 	DrawMainWindow(m);
 }
 
-// Fullscreen transparent layer for every tool's and window's RenderOverlay()
+// Fullscreen transparent layer for every tool and window's RenderOverlay()
 void FUCKMan::DrawOverlays(const LayoutMetrics& a_m, bool a_menusHidden)
 {
 	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->Pos);
@@ -1204,7 +1188,6 @@ void FUCKMan::DrawOverlays(const LayoutMetrics& a_m, bool a_menusHidden)
 		}
 
 		for (auto* win : _windows) {
-			// Skip overlays for suppressed windows.
 			if (!IsWindowSuppressed(win)) {
 				_currentRenderingPlugin = win->PluginName();
 				win->RenderOverlay();
@@ -1228,7 +1211,7 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 
 	const float collapsedH = a_m.titleH * 1.02f;
 
-	// Still at its default, so a font loaded since (a style picked, or loaded after the game started) sizes it as the default would
+	// Still at its default size, so update it for the new font
 	if (_windowIsDefault && MANAGER(IconFont)->GetTextWidthScale() != _defaultWidthScale) {
 		ApplyDefaultWindow();
 		_lastSavedPos         = _cfg.windowPos;
@@ -1285,7 +1268,7 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 
 			// Auto-save settings on move/resize end
 			if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-				// Past a pixel, as ImGui's own rounding of a default window isn't the user moving it
+				// ImGui rounds default positions, so ignore changes under a pixel
 				const auto moved = [](const ImVec2& a, const ImVec2& b) { return std::abs(a.x - b.x) > 1.0f || std::abs(a.y - b.y) > 1.0f; };
 				if (moved(_cfg.windowPos, _lastSavedPos) || moved(_cfg.windowSize, _lastSavedSize)) {
 					_lastSavedPos    = _cfg.windowPos;
@@ -1303,7 +1286,7 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 
 			float winWidth = ImGui::GetWindowSize().x;
 
-			// Inverted corners cut into the ends of the title bar, so its icons move in clear of them
+			// Inverted corners cut into the title bar, so move the icons in to clear them
 			const float cornerInset = themedBg ? ImGui::GetWindowCornerInset() : 0.0f;
 
 			ImVec2 cursorScreen = ImGui::GetCursorScreenPos();
@@ -1311,7 +1294,6 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 
 			// 1. Collapse Icon
 			if (iconArrow) {
-				// Calculate exact physical dimensions of the arrow first
 				bool pointsDown = !_isCollapsed;
 				auto ap         = chromeArrow(pointsDown, a_m.titleH);
 
@@ -1319,7 +1301,7 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 				float btnWidth   = (a_m.titleIconPadX * 2.0f) + maxIconDim;
 
 				ImGui::SetCursorPos({ cornerInset, 0.0f });
-				// Tightly wrap the invisible button around the graphic
+				// Wrap the invisible button tightly around the graphic
 				if (ImGui::InvisibleButton("##CollapseToggle", ImVec2(btnWidth, a_m.titleH))) {
 					_isCollapsed = !_isCollapsed;
 				}
@@ -1404,7 +1386,7 @@ void FUCKMan::DrawMainWindow(const LayoutMetrics& a_m)
 			// -- Content (scaled) --
 			auto renderContent = [&](float width) {
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, a_m.pad);
-				// Padded even when the theme's border size is 0, as ImGui drops a child's padding when it has no border
+				// ImGui drops a child's padding when it has no border, so force it for themes with a border size of 0
 				ImGui::BeginChildThemed("Content", ImVec2(width, availHeight), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
 				contentPane = FUCK::BeginNavPane();
 				{

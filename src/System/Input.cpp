@@ -62,7 +62,7 @@ namespace Input
 			for (auto& click : gamepadClicks) {
 				if (click.key != a_key)
 					continue;
-				// Keep a press and its release on the same route if the player switches modes with it held.
+				// Keep a press and its release on the same route, even if the mode changes in between
 				if (a_pressed)
 					click.down = a_pointer;
 				if (!click.down)
@@ -99,7 +99,7 @@ namespace Input
 			if (!g.NavWindow || !g.NavWindow->Active || g.IO.WantTextInput ||
 				(g.ActiveId != 0 && g.InputTextState.ID == g.ActiveId))
 				return FUCK::WindowFlags::kNone;
-			// The focused child or popup can be several levels inside the registered window.
+			// The focused child or popup can be several levels inside the registered window
 			for (auto* window = g.NavWindow; window; window = window->ParentWindow) {
 				if (const auto flags = window->StateStorage.GetInt(ImHashStr("##FUCK_MenuKeys")); flags != 0)
 					return static_cast<FUCK::WindowFlags>(flags);
@@ -114,7 +114,7 @@ namespace Input
 
 		void ForwardKeyboardKey(ImGuiIO& a_io, ImGuiKey a_key, bool a_down, bool a_initialPress, FUCK::WindowFlags a_flags)
 		{
-			// Latch the translation through key-up. An arrow and its WASD alias can be held together.
+			// Remember the translation until key-up, as an arrow and its WASD alias can be held together
 			for (auto& mapping : menuKeys) {
 				if (a_key == mapping.equivalent) {
 					mapping.physicalDown = a_down;
@@ -187,8 +187,7 @@ namespace Input
 
 	bool Manager::CanNavigateWithMouse() const
 	{
-		// The VR wand is pumped straight into ImGui's IO as a mouse, without ever
-		// appearing as a keyboard/mouse RE::InputEvent or opening the CursorMenu
+		// The VR wand goes straight into ImGui as a mouse, without a RE::InputEvent or the CursorMenu
 		if (ImGui::Renderer::IsVRHelperConnected()) {
 			return true;
 		}
@@ -289,7 +288,7 @@ namespace Input
 
 		auto result = GetInputBind(a_event, &newKey, &newM1, &newM2);
 
-		// Prevent accidental double-click capture. (de-bounce)
+		// Prevent accidental double-click capture (de-bounce)
 		if (result == FUCK::BindResult::kBound && (ImGui::GetTime() - _rebindCtx.startTime) < 0.2) {
 			return FUCK::BindResult::kNone;
 		}
@@ -471,7 +470,7 @@ namespace Input
 		return true;
 	}
 
-	// Typing in the console, a menu's search box, or a FUCK field, where a hotkey's key is a letter being typed
+	// Typing in the console, a menu's search box, or a FUCK field
 	bool Manager::IsTyping()
 	{
 		auto controlMap = RE::ControlMap::GetSingleton();
@@ -489,7 +488,7 @@ namespace Input
 
 	namespace
 	{
-		// A key the console types nothing with and has no use for: the function keys, Scroll Lock and Pause
+		// Keys the console doesn't use: the function keys, Scroll Lock, and Pause
 		bool ConsoleIgnores(std::uint32_t a_key)
 		{
 			return (a_key >= 0x3B && a_key <= 0x44) || a_key == 0x57 || a_key == 0x58 || (a_key >= 0x64 && a_key <= 0x66) ||
@@ -503,8 +502,7 @@ namespace Input
 			[[nodiscard]] bool All() const { return keyboard && pad; }
 		};
 
-		// What typing holds back of a hotkey. The console's typing holds only a keyboard key it uses, so a hotkey on a function
-		// key or a pad button still works over it, while typing anywhere else holds the lot
+		// Which of a hotkey's inputs typing blocks. The console only blocks keys it uses, and typing anywhere else blocks everything
 		TypingHold HoldFor(const FUCK::ManagedHotkey& h)
 		{
 			auto       ui      = RE::UI::GetSingleton();
@@ -549,7 +547,7 @@ namespace Input
 		if (h.isBinding)
 			return false;
 
-		// Held through, so a key still down as the typing ends doesn't then fire
+		// Hold it through, so a key that's still down when typing ends doesn't fire
 		const auto hold = HoldFor(h);
 		if (hold.All()) {
 			h.wasTriggered = true;
@@ -628,7 +626,7 @@ namespace Input
 
 	const char* Manager::GetKeyName(std::uint32_t a_key) const
 	{
-		// Letters — QWERTY row ranges (DirectInput scancode order, not alphabetical)
+		// Letters: QWERTY row ranges (DirectInput scancode order, not alphabetical)
 		if (a_key >= AsKey(KEY::kQ) && a_key <= AsKey(KEY::kP)) {
 			static const char* row1[] = { "Q","W","E","R","T","Y","U","I","O","P" };
 			return row1[a_key - AsKey(KEY::kQ)];
@@ -642,13 +640,13 @@ namespace Input
 			return row3[a_key - AsKey(KEY::kZ)];
 		}
 
-		// Numbers — scancode order is 1-9 then 0 (0x02-0x0B)
+		// Numbers: scancode order is 1-9 then 0 (0x02-0x0B)
 		if (a_key >= AsKey(KEY::kNum1) && a_key <= AsKey(KEY::kNum0)) {
 			static const char* nums[] = { "1","2","3","4","5","6","7","8","9","0" };
 			return nums[a_key - AsKey(KEY::kNum1)];
 		}
 
-		// F-keys — F11/F12 (0x57-0x58) are not contiguous with F1-F10 (0x3B-0x44)
+		// F-keys: F11/F12 (0x57-0x58) are not contiguous with F1-F10 (0x3B-0x44)
 		if (a_key >= AsKey(KEY::kF1) && a_key <= AsKey(KEY::kF10)) {
 			static const char* fkeys[] = { "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10" };
 			return fkeys[a_key - AsKey(KEY::kF1)];
@@ -708,7 +706,7 @@ namespace Input
 			return it != gp.end() ? it->second : "GP?";
 		}
 
-		// Everything else — irregular keyboard keys + all KP digits (non-contiguous)
+		// Everything else: irregular keyboard keys + all KP digits (non-contiguous)
 		static const Map<uint32_t, const char*> kb = {
 			{ AsKey(KEY::kEscape),      "Esc"       }, { AsKey(KEY::kEnter),        "Enter"    },
 			{ AsKey(KEY::kSpacebar),    "Space"     }, { AsKey(KEY::kTab),          "Tab"      },
@@ -756,7 +754,7 @@ namespace Input
 			// Only update input device for meaningful events, ignoring micro sensor drift
 			bool meaningful = false;
 			if (event->GetEventType() == RE::INPUT_EVENT_TYPE::kButton) {
-				// Any press or release solidifies device mode to keep UI responsive
+				// Any press or release counts, to keep the UI responsive
 				meaningful = true;
 			} else if (event->GetEventType() == RE::INPUT_EVENT_TYPE::kThumbstick) {
 				auto stick = event->AsThumbstickEvent();
@@ -809,8 +807,7 @@ namespace Input
 		}
 	}
 
-	// ImGui puts tooltips past the mouse by an offset scaled by ImGuiStyle::MouseCursorScale, which at 1 clears its own
-	// 12x19 arrow. So this is how many of those the game cursor is, read from the cursor movie so a replaced cursor counts
+	// How much bigger the game's cursor is than ImGui's, so tooltips clear it. Read from the cursor movie, so replacers work too
 	bool Manager::UpdateCursorScale(RE::GFxMovieView* a_movie)
 	{
 		RE::GFxValue cursor, width, height;
@@ -819,7 +816,7 @@ namespace Input
 			return false;
 		}
 
-		// Its size is in the movie's stage units, so scale by how much of the stage the screen shows
+		// Its size is in stage units, so convert to pixels
 		RE::GViewport viewport;
 		a_movie->GetViewport(&viewport);
 		const auto  visible  = a_movie->GetVisibleFrameRect();
@@ -831,8 +828,7 @@ namespace Input
 		const float widthPx  = static_cast<float>(width.GetNumber()) * static_cast<float>(viewport.width) / visibleW;
 		const float heightPx = static_cast<float>(height.GetNumber()) * static_cast<float>(viewport.height) / visibleH;
 
-		// ImGui puts a tooltip 24 x MouseCursorScale right of the mouse, or below it when there's no room,
-		// so it expects a cursor 24px across at a scale of 1
+		// ImGui places tooltips 24 x MouseCursorScale from the mouse, so it expects a 24px cursor at a scale of 1
 		constexpr float kImGuiCursorSize = 24.0f;
 		_cursorScale                     = std::max(1.0f, std::max(widthPx, heightPx) / kImGuiCursorSize);
 		return true;
@@ -848,17 +844,17 @@ namespace Input
 		return ini ? ini->GetSetting(a_name) : nullptr;
 	}
 
-	// With bBackgroundMouse the cursor follows the Windows one, which the game can't hold still
+	// With bBackgroundMouse, the cursor follows the Windows one, which the game can't hold still
 	static bool IsBackgroundMouse()
 	{
 		static const auto setting = FindINISetting("bBackgroundMouse:Controls");
 		return setting && setting->data.b;
 	}
 
-	// Under _dataLock
+	// Call under _dataLock
 	void Manager::AddRawMouseMove(const RE::MouseMoveEvent* a_event)
 	{
-		// Scaled as MenuCursor moves the cursor, so a drag goes as far as it did when it followed the cursor
+		// Scaled like MenuCursor, so drags match how far the cursor would've moved
 		static const auto cursorSpeed = FindINISetting("fMouseCursorSpeed:Interface");
 		const auto*       menuCursor  = RE::MenuCursor::GetSingleton();
 		if (!menuCursor)
@@ -940,7 +936,7 @@ namespace Input
 			CacheInputState(a_events);
 		}
 
-		// Keys aren't forwarded to ImGui while the console has them, rather than a FUCK menu opened over it
+		// The console has the input, so don't forward keys to ImGui
 		if (ConsoleHasInput()) {
 			ReleaseGamepadClicks();
 			ReleaseMenuKeys();
@@ -954,13 +950,13 @@ namespace Input
 		const bool menuOpen     = fuck->IsOpen();
 		const bool shouldRender = fuck->ShouldRender();
 
-		// With pad nav blocked the pad drives the cursor alone, so A and X click with it wherever it is
+		// With gamepad nav blocked, it only drives the cursor, so A and X always click
 		bool navBlocked = false;
 		{
 			std::scoped_lock lock{ _navBlockLock };
 			navBlocked = !_navBlockers.empty();
 		}
-		// Unblocked, nav starts afresh, so it isn't left holding a window that closed meanwhile
+		// Clear nav once it's unblocked, in case its window closed meanwhile
 		if (_wasNavBlocked && !navBlocked)
 			ImGui::ClearNavState();
 		_wasNavBlocked = navBlocked;
@@ -974,8 +970,8 @@ namespace Input
 
 		bool shouldShowCursor = false;
 
-		// Always show cursor if the menu is open or forced
-		// otherwise restrict blockinput cursor to kbm
+		// Always show the cursor if the menu is open or forced.
+		// Otherwise restrict blockInput's cursor to KBM
 		if (menuOpen || forceCursor) {
 			shouldShowCursor = true;
 		} else if (blockInput && IsInputKBM()) {
@@ -1015,7 +1011,7 @@ namespace Input
 			}
 		}
 
-		// Hide visual cursor when playing with a gamepad. Forgotten while the cursor menu's gone, so a new one at the same address is set up
+		// Hide the cursor on gamepad. Reset while the cursor menu's gone, in case a new one gets the same address
 		if (auto ui = RE::UI::GetSingleton()) {
 			const auto cursorMenu = ui->GetMenu<RE::CursorMenu>();
 			if (!cursorMenu || !cursorMenu->uiMovie)
@@ -1029,7 +1025,7 @@ namespace Input
 						_cursorViewW  = 0;
 					}
 
-					// Shown for the pad too while a plugin forces the cursor, as its stick drives it there, and in the map, which uses it
+					// Still shown on gamepad if a plugin forces it, and on the map
 					const bool hideVisual = IsInputGamepad() && !menuOpen && !forceCursor && !ui->IsMenuOpen(RE::MapMenu::MENU_NAME);
 					if (_cursorHidden != hideVisual) {
 						RE::GFxValue root;
@@ -1039,7 +1035,7 @@ namespace Input
 						}
 					}
 
-					// Measured again only for a new movie or screen size
+					// Only measure again for a new movie or screen size
 					RE::GViewport viewport;
 					movie->GetViewport(&viewport);
 					if (viewport.width != _cursorViewW || viewport.height != _cursorViewH) {
@@ -1055,7 +1051,7 @@ namespace Input
 		auto&      io             = ImGui::GetIO();
 		const bool cursorMenuOpen = RE::UI::GetSingleton()->IsMenuOpen(RE::CursorMenu::MENU_NAME);
 
-		// The camera reads the mouse through ImGui, so it gets it while the camera's controls are held, even with nothing of FUCK's drawn
+		// The camera reads the mouse through ImGui, so keep passing it on while the camera's controls are held, even if nothing's drawn
 		const bool cameraControls = MANAGER(Camera)->IsBlockingInput();
 
 		const bool isBinding              = IsBinding();
@@ -1086,7 +1082,7 @@ namespace Input
 
 					switch (event->GetDevice()) {
 					case RE::INPUT_DEVICE::kKeyboard:
-						// Always forward KeyUp events (!isDown) to prevent stuck keys in ImGui. Ctrl with +, - or 0 is the UI scale's, once
+						// Always forward KeyUp events (!isDown) to prevent stuck keys in ImGui. Ctrl with +, -, or 0 changes the UI scale
 						if (isDown && buttonEvent->IsDown() && FUCKMan::GetSingleton()->TakeScaleKey(static_cast<KEY>(key)))
 							break;
 						if (passKeyboard || !isDown)
@@ -1116,7 +1112,7 @@ namespace Input
 								_cursorMovedByJoystick = false;  // Revert to standard D-Pad Nav
 							}
 
-							// A hidden RaceMenu cursor can still receive stick input. Use gamepad buttons there.
+							// RaceMenu's hidden cursor can still get stick input, so use gamepad buttons there
 							const bool pointerMode = cursorMenuOpen && (menuOpen || forceCursor) && (_cursorMovedByJoystick || navBlocked);
 							if (ForwardGamepadClick(io, unifiedKey, isDown, isDown && buttonEvent->IsDown(), pointerMode))
 								break;
@@ -1158,20 +1154,20 @@ namespace Input
 						if (std::abs(mouseEvent->mouseInputX) > 2.0f || std::abs(mouseEvent->mouseInputY) > 2.0f) {
 							_cursorMovedByJoystick = false;
 						}
-						// The camera's drags take the mouse's own movement (see CacheInputState), and the cursor stays where the drag began
+						// Camera drags use raw mouse movement (see CacheInputState), so leave the cursor where it is
 						if (cursorMenuOpen && !(MANAGER(Camera)->IsDragging() && !IsBackgroundMouse())) {
 							if (auto cursorMenu = RE::UI::GetSingleton()->GetMenu<RE::CursorMenu>()) {
 								cursorMenu->AsMenuEventHandler()->ProcessMouseMove(mouseEvent);
 							}
 						}
 					} else if (const auto thumbstickEvent = event->AsThumbstickEvent()) {
-						// The left stick alone moves the cursor, and not while the camera's controls hold the sticks
+						// Only the left stick moves the cursor, and not while the camera's using the sticks
 						constexpr std::uint32_t LEFT_STICK  = 0x0B;
 						constexpr std::uint32_t RIGHT_STICK = 0x0C;
 						if (cameraControls) {
 							continue;
 						}
-						// The right stick scrolls what's under the cursor, as a wheel would, while the pad drives the cursor
+						// The right stick scrolls while the gamepad's moving the cursor
 						if (thumbstickEvent->GetIDCode() == RIGHT_STICK) {
 							constexpr float SCROLL_DEADZONE = 0.2f;
 							constexpr float SCROLL_SPEED    = 0.15f;  // wheel notches per event at full tilt
@@ -1209,10 +1205,8 @@ namespace Input
 				io.AddKeyEvent(ImGuiMod_Super, superDown);
 			}
 
-			// Sync OS hardware cursor to the virtual joystick cursor. Flat only:
-			// there's no meaningful OS cursor in a headset, and warping it here
-			// would fight the wand's own AddMousePosEvent pump.
-			// With pad nav blocked the pad has only the cursor, so it's kept in step even when a mouse-move echo cleared the flag
+			// Sync OS hardware cursor to the virtual joystick cursor. Flat only, as this would fight the wand in VR.
+			// With gamepad nav blocked, always sync, as a mouse-move echo may have cleared the flag
 			const bool padPointer = _cursorMovedByJoystick || (navBlocked && IsInputGamepad());
 			if (!ImGui::Renderer::IsVRHelperConnected() && padPointer && cursorMenuOpen && passMouse) {
 				if (auto mc = RE::MenuCursor::GetSingleton()) {

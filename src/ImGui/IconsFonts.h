@@ -14,7 +14,6 @@ namespace IconFont
 
 		bool Load(bool a_resizeToScreenRes = false) override;
 
-		// members
 		ImVec2 imageSize{};
 	};
 
@@ -35,36 +34,33 @@ namespace IconFont
 
 		void LoadIcons();
 
-		// Called internally, but now just sets a flag
+		// Only sets a flag. ProcessPendingReload() does the work
 		void ReloadFonts();
-		// Actually performs the heavy lifting, called at start of frame
+		// Called at the start of the frame, as it does the heavy lifting
 		bool ProcessPendingReload();
 
 		void        SetFontName(const std::string& a_fontName);
 		std::string GetFontName() const { return _fontName; }
 
-		// Uses the game's own font (GameFonts) in place of the chosen typeface, whenever it can be read
+		// Uses the game's own font (GameFonts) instead of the chosen typeface, if it can be read
 		void SetGameFont(bool a_use);
 		bool GetGameFont() const { return _gameFont; }
 
-		// How much wider the regular font's text runs than the built-in typeface's, from 1 to 1.5, so the main window can open wider for
-		// a wide font. 1 for a typeface chosen from the list, as it can't be measured
+		// How much wider the font is than the built-in typeface, from 1 to 1.5, so the main window can open wider. Always 1 for typefaces chosen
+		// from the list, as they can't be measured
 		float GetTextWidthScale() const { return _textWidthScale; }
 
 		ImFont* GetLargeFont() const;
 		ImFont* GetRegularFont() const;
 
-		// The game font's light and bold faces. Where the typeface has no separate face, as with the built-in one or a theme with a single
-		// font, these return the regular font
+		// The game font's light and bold faces, or the regular font if there isn't a separate one
 		ImFont* GetLightFont() const { return _lightFont ? _lightFont : _regularFont; }
 		ImFont* GetBoldFont() const { return _boldFont ? _boldFont : _regularFont; }
 
-		// The regular font with the game-icons.net icons in place of Font Awesome's, as the two share codes. The regular font when
-		// game-icons.ttf isn't installed
+		// The regular font with game-icons.net icons instead of Font Awesome, as they share codes. The regular font if they're not installed
 		ImFont* GetGameIconsFont() const { return _gameIconsFont ? _gameIconsFont : _regularFont; }
 
-		// How far the middle of a font's capitals sits above its baseline, as a fraction of its size, for centring text by its letters
-		// rather than its line, whose room for descenders lifts it
+		// How far the middle of a font's capitals is above its baseline, as a fraction of its size. For centring text without its descenders
 		float GetCapMiddle(const ImFont* a_font) const;
 
 		const IconTexture* GetStepperRight() const;
@@ -78,12 +74,11 @@ namespace IconFont
 
 	private:
 		ImFont* LoadFontIconSet(float a_fontSize, float a_iconSize, const ImVector<ImWchar>& a_ranges, GameFonts::Face a_face = GameFonts::Face::kMedium, IconSet a_icons = IconSet::kFontAwesome) const;
-		// Internal helper that actually clears the atlas
+		// Clears and rebuilds the atlas
 		void RebuildFontAtlas();
 
 		std::string ResolveFontPath(const std::string& a_filename) const;
 
-		// members
 		bool _loadedFonts{ false };
 		bool _pendingReload{ false };  // Flag for deferred reload
 
@@ -102,7 +97,7 @@ namespace IconFont
 		ImFont* _boldFont{ nullptr };
 		ImFont* _gameIconsFont{ nullptr };
 
-		mutable std::unordered_map<const ImFont*, float> _capMiddles;  // each font loaded's, see GetCapMiddle()
+		mutable std::unordered_map<const ImFont*, float> _capMiddles;  // per loaded font, see GetCapMiddle()
 
 		IconTexture _stepperRight{ L"StepperRight"sv };
 		IconTexture _checkbox{ L"Checkbox"sv };

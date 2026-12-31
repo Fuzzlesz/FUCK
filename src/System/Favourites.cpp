@@ -25,7 +25,7 @@ namespace FUCK
 		}
 	}
 
-	// Only combos that have favourites are written, and a plugin with none left has its file removed
+	// Only saves combos with favourites, and removes the file if there aren't any
 	void FavouritesManager::SaveFavourites(const std::string& a_pluginName) const
 	{
 		std::string path = GetPath(a_pluginName);
@@ -46,7 +46,7 @@ namespace FUCK
 
 		fs::create_directories(fs::path(path).parent_path());
 
-		// Written beside it, then swapped in, so a crash part way leaves the last whole file rather than half of one
+		// Write to a temp file and swap it in, so a crash can't leave a half-written one
 		const std::string temp = path + ".tmp";
 		std::string       buffer;
 		if (auto ec = glz::write_file_json(toSave, temp, buffer)) {
@@ -58,7 +58,7 @@ namespace FUCK
 		}
 	}
 
-	// Called every frame by each filtered combo, so it only looks, never adding an empty entry
+	// Called every frame by each filtered combo, so don't add empty entries
 	const Set<std::string>& FavouritesManager::GetFavourites(const std::string& a_pluginName, const std::string& a_comboLabel)
 	{
 		static const Set<std::string> s_empty;
@@ -93,13 +93,12 @@ namespace FUCK
 			edids.erase(a_edid);
 		}
 
-		// An emptied combo stays in memory, as a caller may still hold the set from GetFavourites.
-		// SaveFavourites leaves it out of the file
+		// Keep emptied combos in memory, as a caller may still hold the set from GetFavourites(). SaveFavourites() skips them
 
 		SaveFavourites(a_pluginName);
 	}
 
-	// A plugin's own list (IsFavourite() and the rest in the API), saved only when it changes
+	// A plugin's own list, for IsFavourite() and the rest of the API. Only saves on a change
 	void FavouritesManager::SetFavourite(const std::string& a_pluginName, const std::string& a_list, const std::string& a_name, bool a_favourite)
 	{
 		LoadFavourites(a_pluginName);

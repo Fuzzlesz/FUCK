@@ -2,21 +2,21 @@
 
 namespace
 {
-	// The cells' graph time (the world's cell update adds the frame's time), frozen under the pause. Not in CommonLib
+	// The cells' animation time, which stops under the pause. Not in CommonLib
 	float WorldSceneTime()
 	{
 		static REL::Relocation<float*> time{ REL::VariantID(514188, 400333, 0x1F83244) };
 		return *time;
 	}
 
-	// The geometry's downward pass runs a shape's property controllers only with this flag set
+	// A shape's property controllers only run in the geometry's downward pass with this flag set
 	constexpr std::uint32_t kPropertyControllers = 0x40000;
 
 	using Nodes            = std::vector<RE::NiPointer<RE::NiAVObject>>;
 	RE::FormID visualActor = 0;
 	float      sceneTime   = 0.0f;
 
-	// ActorMagicCaster::Update's visual steps without its cast logic, called under the paused UV-slot override
+	// The visual half of ActorMagicCaster::Update, without its casting. Called under the paused UV-slot override
 	void UpdateCasterArt(RE::Actor* a_actor, float a_dt)
 	{
 		using Flags = RE::ActorMagicCaster::Flags;
@@ -31,7 +31,7 @@ namespace
 				}
 				continue;
 			}
-			// As Update builds it: the dword 0x1000000 at +0x28 is unk2B, the word 1 at +0x2C is unk2C
+			// Same as Update builds it: 0x1000000 at +0x28 is unk2B, and 1 at +0x2C is unk2C
 			RE::BSAnimationUpdateData data{};
 			data.deltaTime = a_dt;
 			data.unk2B     = true;
@@ -41,8 +41,8 @@ namespace
 		}
 	}
 
-	// The temp effects' own updates, which the paused world skips: a shader's membrane and particles (34913) and an art's sequences (34657).
-	// An effect about to run out is held at its age, as the engine would finish it with the world running
+	// Runs the temp effects' own updates, which the pause skips: a shader's membrane and particles (34913), and an art's
+	// sequences (34657). Effects about to run out are held there, for the engine to finish
 	void UpdateTempEffects(RE::Actor* a_actor, float a_dt)
 	{
 		auto* const lists = RE::ProcessLists::GetSingleton();
@@ -71,8 +71,8 @@ namespace
 		}
 	}
 
-	// The world's update clears finished effects, which the pause stops. Each spell previewed in a paused menu would keep its art and
-	// lights in memory until the menu closed, and the art on screen, so they're ended here as the game would
+	// The game's own cleanup of finished effects stops under the pause. Without this, every spell previewed in a menu
+	// would stay on screen and in memory until it closed
 	void EndFinished(RE::Actor* a_actor)
 	{
 		auto* const lists = RE::ProcessLists::GetSingleton();
@@ -87,7 +87,7 @@ namespace
 			for (std::uint32_t i = 0; i < effects.size();) {
 				auto* const temp   = effects[i].get();
 				auto* const effect = temp && temp->GetType() == RE::TEMP_EFFECT_TYPE::kRefModel ? static_cast<RE::ModelReferenceEffect*>(temp) : nullptr;
-				// One still loading is left until it's done
+				// Leave anything still loading
 				if (!effect || effect->target != handle || !effect->finished || (effect->cloneTask && !effect->artObject3D)) {
 					++i;
 					continue;
@@ -161,7 +161,7 @@ namespace
 					for (auto& set : effect->particleShaders) {
 						auto* prop = set.particleShaderProp.get();
 						if (auto* geom = prop ? prop->particleShaderGeometry.get() : nullptr) {
-							// a BSGeometry by single inheritance, only declared in CommonLib
+							// Inherits from BSGeometry, but CommonLib only forward declares it
 							nodes.emplace_back(reinterpret_cast<RE::NiAVObject*>(geom));
 						}
 					}
@@ -181,12 +181,12 @@ namespace
 		}
 	}
 
-	// An art's refraction layer refracts a screen the menu's render doesn't fill
+	// Refraction needs the full screen behind it, which menus don't render
 	std::vector<RE::NiPointer<RE::NiAVObject>> g_hazeHidden;
 
 	void HideHaze(RE::Actor* a_actor)
 	{
-		// Only held here now, as their art has ended
+		// Drop any whose art has ended, as only we still hold them
 		std::erase_if(g_hazeHidden, [](const auto& a_geom) { return a_geom->GetRefCount() == 1; });
 		auto* const lists = RE::ProcessLists::GetSingleton();
 		if (!lists) {
@@ -244,8 +244,8 @@ namespace
 		g_hazeHidden.clear();
 	}
 
-	// A weapon equipped over a spell leaves the spell's art on the magic node. The caster's currentSpell is set only
-	// mid-cast, so the hand's equipped object says what it holds. Art a live effect still holds there isn't stale, as one a plugin plays
+	// Equipping a weapon over a spell leaves the spell's art on the magic node. currentSpell is only set mid-cast, so check
+	// what's equipped. Art from a live effect isn't stale, as a plugin may be playing it
 	std::vector<RE::NiPointer<RE::NiAVObject>> g_staleHidden;
 
 	void HideStaleHandArt(RE::Actor* a_actor)
@@ -319,8 +319,8 @@ namespace Effects
 		RE::NiUpdateData data{};
 		data.time  = sceneTime;
 		data.flags = RE::NiUpdateData::Flag::kDirty;
-		// Float controllers write the other texCoordOffset slot unless this is 0, and only a running world flips
-		// the read slot, so zero it for the step as the menu's 3D render does
+		// Float controllers write to the other texCoordOffset slot unless this is 0, and only a running world flips it.
+		// Zero it for the step, like the menu's 3D render does
 		struct VisibleUVSlot
 		{
 			std::uint32_t& slot;

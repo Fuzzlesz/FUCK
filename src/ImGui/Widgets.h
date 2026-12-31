@@ -68,7 +68,7 @@ namespace ImGui
 
 	struct ArrowIconParams
 	{
-		ImVec2 drawSize;  // final draw dimensions, orientation-swapped
+		ImVec2 drawSize;  // final draw size, swapped when rotated
 		float  offsetY;   // vertical centring offset within rowH
 	};
 
@@ -77,7 +77,7 @@ namespace ImGui
 	{
 		float scaledH = baseSize * userScale;
 
-		// Prevent the icon from vertically overflowing the row it's placed in
+		// Keep the icon from overflowing its row
 		float maxH = std::max(1.0f, rowH - 4.0f);
 		if (scaledH > maxH) {
 			scaledH = maxH;
@@ -86,8 +86,7 @@ namespace ImGui
 		float scaledW = scaledH * iconAspect;
 
 		ArrowIconParams p;
-		// When pointing down/up the texture is rotated 90°, so physical W and H
-		// are swapped to keep the icon from stretching.
+		// Pointing down/up rotates the texture 90°, so swap width and height to keep it from stretching
 		p.drawSize = pointsDown ? ImVec2(scaledH, scaledW) : ImVec2(scaledW, scaledH);
 		p.offsetY  = (rowH - p.drawSize.y) * 0.5f;
 		return p;
@@ -96,56 +95,54 @@ namespace ImGui
 	// Cache Management
 	void ClearFormCaches();
 
-	// Themed Corners: whether the theme turns rounded corners inwards ("Invert Corners"),
-	// and AddRectFilled / AddRect that follow it. Exactly the ImDrawList versions while it's off
+	// Themed Corners: whether the theme inverts rounded corners ("Invert Corners"), and versions of AddRectFilled / AddRect that follow
+	// it. Same as ImDrawList's while it's off
 	bool UseInvertedCorners();
 	void AddThemedRectFilled(ImDrawList* a_drawList, const ImRect& a_bb, ImU32 a_col, float a_rounding, ImDrawFlags a_flags = ImDrawFlags_None);
 	void AddThemedRect(ImDrawList* a_drawList, const ImRect& a_bb, ImU32 a_col, float a_rounding, float a_thickness = 1.0f);
-	// A picture clipped to the same shape, so it can fill a themed frame edge to edge rather than sit inside it
+	// The same for pictures, so they can fill a themed frame edge to edge
 	void AddThemedImage(ImDrawList* a_drawList, ImTextureID a_tex, const ImRect& a_bb, const ImVec2& a_uv0, const ImVec2& a_uv1, ImU32 a_col, float a_rounding, ImDrawFlags a_flags = ImDrawFlags_None);
 
 	enum class ThemedWindow
 	{
 		kWindow,
 		kChild,
-		kPopup  // Popups and tooltips, which take the popup rounding and background
+		kPopup  // Popups and tooltips, which use the popup rounding and background
 	};
 
-	// ImGui only rounds a window's corners outwards. With inverted corners, call PushThemedWindowBg() just before Begin(), BeginChild(),
-	// or a popup's or tooltip's begin, with the kind of window it is, and PopThemedWindowBg() straight after it, whatever it returned. ImGui
-	// then leaves the background, border, and resize grip out, and they're drawn inverted instead. Returns false when there's nothing to invert
+	// ImGui can't invert a window's corners. Call PushThemedWindowBg() just before Begin(), BeginChild(), or a popup or tooltip's begin,
+	// and PopThemedWindowBg() straight after, whatever it returned. The background, border, and resize grip are then drawn inverted.
+	// Returns false when there's nothing to invert
 	bool PushThemedWindowBg(ThemedWindow a_kind = ThemedWindow::kWindow);
 	void PopThemedWindowBg(bool a_pushed);
 
-	// BeginChild() whose corners follow the theme. Pair with EndChild() as usual
+	// BeginChild() with the theme's corners. Pair with EndChild() as usual
 	bool BeginChildThemed(const char* a_id, const ImVec2& a_size = ImVec2(0, 0), ImGuiChildFlags a_childFlags = ImGuiChildFlags_None, ImGuiWindowFlags a_windowFlags = ImGuiWindowFlags_None);
 
-	// BeginChildThemed() whose padding grows with deep cut-away corners, so a bordered child's contents stay clear of them.
-	// For plugins' children and lists, whose contents don't allow for the corners themselves
+	// BeginChildThemed() with extra padding for deep cut-away corners. For plugins' children and lists, which don't account for them
 	bool BeginChildClearOfCorners(const char* a_id, const ImVec2& a_size = ImVec2(0, 0), ImGuiChildFlags a_childFlags = ImGuiChildFlags_None, ImGuiWindowFlags a_windowFlags = ImGuiWindowFlags_None);
 
-	// BeginTooltip() whose corners follow the theme. Pair with EndTooltip() as usual
+	// BeginTooltip() with the theme's corners. Pair with EndTooltip() as usual
 	bool BeginTooltipThemed();
 
-	// BeginPopup() whose corners follow the theme, keeping a size set with SetNextWindowSize() and scrolling within it.
-	// Pair with EndPopup() as usual
+	// BeginPopup() with the theme's corners. Keeps a size set with SetNextWindowSize(), and scrolls within it. Pair with EndPopup() as usual
 	bool BeginPopupThemed(const char* a_id, ImGuiWindowFlags a_flags = ImGuiWindowFlags_None);
 
-	// BeginCombo() whose dropdown's corners follow the theme. Pair with EndCombo() as usual
+	// BeginCombo() with the theme's corners on its dropdown. Pair with EndCombo() as usual
 	bool BeginComboThemed(const char* a_label, const char* a_preview, ImGuiComboFlags a_flags = ImGuiComboFlags_None);
-	// ComboStyled()'s box with no label, whose rows the caller draws, for a list Combo() can't hold: rows disabled or with
-	// tooltips of their own. Sized for a_itemCount rows. Pair a true return with EndCombo()
+	// ComboStyled() without a label, where the caller draws the rows, e.g. to disable some or give them tooltips. Sized for a_itemCount
+	// rows. Call EndCombo() if it returns true
 	bool BeginComboStyled(const char* a_id, const char* a_preview, float a_width, int a_itemCount);
 
-	// How far inverted corners cut into the current window's edges, so things along them can move in clear. 0 otherwise
+	// How far inverted corners cut into the current window, so things along its edges can clear them. 0 otherwise
 	float GetWindowCornerInset();
 
-	// Fills a_rect, leaving out any part of it in the current window's cut-away corners. A plain fill otherwise
+	// Fills a_rect, minus anything in the current window's cut-away corners
 	void AddRectFilledInWindow(ImDrawList* a_drawList, const ImRect& a_rect, ImU32 a_col);
 
 	// Combo Boxes
 	bool ComboStyled(const char* label, int* current_item, const char* const* items, int items_count, int popup_max_height_in_items = -1);
-	// a_badgeKeys: a key per item whose icon is drawn at the row's end (0 for none). a_hovered: the hovered or focused item while open, else -1
+	// a_badgeKeys: a key per item, whose icon is drawn at the end of its row (0 for none). a_hovered: the hovered or focused item while open, or -1
 	bool ComboWithFilter(const char* label, int* current_item, std::span<const std::string> items, int popup_max_height_in_items = -1, const Set<std::string>* a_favourites = nullptr, std::string* a_favToggled = nullptr, std::span<const std::uint32_t> a_badgeKeys = {}, int* a_hovered = nullptr);
 	bool ComboForm(const char* label, RE::FormID* currentFormID, RE::FormType formType);
 	bool ComboFormStr(const char* label, std::string* currentEdid, RE::FormType formType);
@@ -157,12 +154,11 @@ namespace ImGui
 
 	// Core Widgets
 	bool SelectableStyled(const char* label, bool selected = false, int flags = 0, const ImVec2& size = ImVec2(0, 0));
-	// SelectableStyled with a favourite star at its end, toggling *a_favourite. Returns a click on the row, not on its star
+	// SelectableStyled with a favourite star at its end, toggling *a_favourite. Returns true when the row's clicked, not the star
 	bool FavouriteSelectable(const char* label, bool selected, bool* a_favourite, int flags = 0, const ImVec2& size = ImVec2(0, 0));
 
-	// A row's favourite star, as the sidebar, combo rows and FavouriteSelectable draw it: where it sits, a_rightInset in from the row's
-	// right end with its glyph's ink on the row's middle, and whether the mouse is on it, a little either side taking its click too.
-	// Placed before drawing the row's own item, so a click there can be kept from the row
+	// A row's favourite star, for the sidebar, combo rows, and FavouriteSelectable: its position, a_rightInset from the right, and whether
+	// it's hovered, with a little extra room either side. Place it before drawing the row, so clicking it doesn't click the row too
 	struct FavouriteStar
 	{
 		ImVec2 pos;
@@ -171,14 +167,14 @@ namespace ImGui
 		bool   hovered = false;
 	};
 	FavouriteStar PlaceFavouriteStar(const ImRect& a_row, float a_size, float a_rightInset, float a_hitPad, ImFont* a_font = nullptr);
-	// Gold for a favourite, yellow under the mouse, else faint
+	// Gold for a favourite, yellow when hovered, otherwise faint
 	void DrawFavouriteStar(ImDrawList* a_drawList, const FavouriteStar& a_star, bool a_favourite, ImFont* a_font = nullptr);
 
-	// FUCK::Card(), with the desc's image already turned into a texture, or none while it isn't ready
+	// FUCK::Card(), with its image as a texture, or none if it isn't ready
 	bool  Card(const FUCK::CardDesc& a_desc, ImTextureID a_tex, FUCK::CardResult& a_out);
 	float GetCardHeight(float a_side, float a_aspect, bool a_withName);
 	bool  CheckBox(const char* label, bool* a_toggle, bool alignFar = true, bool labelLeft = true);
-	// a_values is a_rowCount by a_columnCount, row by row, and a_tooltips one for each column or null
+	// a_values is a_rowCount by a_columnCount, row by row. a_tooltips is one per column, or null
 	bool  CheckboxGrid(const char* id, const char* title, const char* const* columns, int columnCount, const char* const* rows, int rowCount, bool* a_values, const char* const* a_tooltips = nullptr);
 	bool  ToggleButton(const char* label, bool* v, bool alignFar = true, bool labelLeft = true);
 	bool  ButtonIconWithLabelStyled(const char* label, void* tex, const ImVec2& size, bool alignFar = true, bool labelLeft = true);
@@ -213,11 +209,11 @@ namespace ImGui
 	bool BeginTabBarWithTrailing(const char* str_id, float a_trailingWidth, ImGuiTabBarFlags flags = 0);
 	bool BeginTabItemEx(const char* label, ImGuiTabItemFlags flags = 0);
 	bool OutlineButton(const char* label, bool* wasFocused = nullptr, bool selected = false, float minTextWidth = 0.0f);
-	// OutlineButton() as tall as a tree node's row, to sit on one, e.g. after TreeNodeIcon() with room kept for it
+	// OutlineButton() as tall as a tree node's row, to go on one, e.g. after TreeNodeIcon() with a_trailingWidth
 	bool SmallOutlineButton(const char* label);
-	// a_rightReserve keeps room at the row's right end, e.g. for a count, which a long label is cut short with "..." to clear
+	// a_rightReserve leaves room at the end of the row, e.g. for a count. Long labels are cut with "..." to fit
 	bool CollapsingHeaderIcon(const char* label, int flags = 0, float a_rightReserve = 0.0f, bool a_addRowSpacing = true);
-	// a_trailingWidth keeps room at the row's right end for an item of your own, which SameLine() then puts there
+	// a_trailingWidth leaves room at the end of the row for your own item, after SameLine()
 	bool TreeNodeIcon(const char* label, int flags = 0, float a_trailingWidth = 0.0f);
 
 	// Helpers

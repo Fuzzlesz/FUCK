@@ -1,7 +1,6 @@
 #pragma once
 
-// Reads the fonts the game's menus use, as fontconfig.txt maps them, and turns them into TrueType fonts ImGui can load, so FUCK's text
-// matches the game's, whatever UI mod or language sets it
+// Converts the fonts the game's menus use (from fontconfig.txt) to TrueType, so FUCK's text can match any UI mod or language
 namespace GameFonts
 {
 	enum class Face
@@ -16,13 +15,13 @@ namespace GameFonts
 		std::string                name;               // The font's name in its library
 		std::vector<std::uint8_t>  ttf;                // Empty if the font couldn't be found
 		std::vector<ImWchar>       ranges;             // Every character the font has, for ImGui to load
-		float                      widthPerEm = 0.0f;  // How wide a to z run per em, for comparing fonts' widths. 0 without all of them
+		float                      widthPerEm = 0.0f;  // How wide a to z is per em, for comparing fonts. 0 if any are missing
 	};
 
-	// Gives every game font the built-in typeface's ascent to descent per em. ImGui sizes a font by that span while the game sizes it by
-	// the em, so this puts each game font at the size the game draws it, relative to FUCK's layout. Must be called before the first Get()
+	// Gives every game font the built-in typeface's line height, per em. ImGui sizes fonts by that and the game by the em, so without this
+	// they'd be the wrong size. Call before the first Get()
 	void SetLineHeight(float a_perEm);
 
-	// Reads all three faces the first time any is asked for, and keeps them
+	// Loads all three faces the first time any is needed
 	const Font& Get(Face a_face);
 }

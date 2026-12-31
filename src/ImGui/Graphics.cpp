@@ -32,7 +32,7 @@ namespace ImGui
 		std::error_code ec;
 		const std::filesystem::path cache{ a_options.cachePath };
 
-		// A copy saved earlier is already at its scale. One that won't load is removed and made again
+		// Cached copies are already scaled. If one won't load, delete it and make it again
 		if (!cache.empty() && std::filesystem::exists(cache, ec)) {
 			if (LoadFile(cache.wstring(), false, {}) && CreateView()) {
 				image.reset();
@@ -52,13 +52,13 @@ namespace ImGui
 			}
 		}
 
-		// The pixels are only needed until the texture is made, and a full-size photo's are large
+		// The pixels are only needed to make the texture, and can be large
 		const bool result = CreateView();
 		image.reset();
 		return result;
 	}
 
-	// One of the game's textures, loose or in a .bsa, or any other .dds by its path. Loaded no larger than it needs to be
+	// Loads a game texture (loose or in a .bsa), or any .dds by its path, no larger than it needs to be
 	bool Texture::LoadDDS(const std::wstring& a_file, const ImageOptions& a_options)
 	{
 		const auto                name = SKSE::stl::utf16_to_utf8(a_file).value_or("");
@@ -83,7 +83,7 @@ namespace ImGui
 		DirectX::ScratchImage loaded;
 		HRESULT               read  = DirectX::LoadFromDDSMemory(data.data(), data.size(), flags, nullptr, loaded);
 		if (FAILED(read)) {
-			// It may claim more mips than it has, which the game doesn't mind, so only the first is read
+			// It may claim more mips than it has (the game doesn't mind), so only read the first
 			const std::uint32_t one = 1;
 			std::memcpy(data.data() + kMipCountAt, &one, sizeof(one));
 			read = DirectX::LoadFromDDSMemory(data.data(), data.size(), flags, nullptr, loaded);
@@ -93,7 +93,7 @@ namespace ImGui
 			return false;
 		}
 
-		// The smallest mip that's large enough, with more to spare where it's cut down
+		// The smallest mip that's big enough, with extra for cropping
 		const auto&       meta = loaded.GetMetadata();
 		const std::size_t need = static_cast<std::size_t>(a_options.maxSize) * (a_options.crop ? 4 : 1);
 		std::size_t       mip  = 0;
@@ -103,7 +103,7 @@ namespace ImGui
 		if (!source)
 			return false;
 
-		// The bytes as they are, sRGB or not, as other images are loaded
+		// Treat sRGB as linear, like our other images
 		auto level   = *source;
 		level.format = DirectX::MakeLinear(level.format);
 		image        = std::make_shared<DirectX::ScratchImage>();
@@ -119,13 +119,13 @@ namespace ImGui
 		return SUCCEEDED(result);
 	}
 
-	// The mask, crop and backdrop an image was asked for with
+	// Applies the mask, crop, and backdrop
 	bool Texture::Arrange(const ImageOptions& a_options)
 	{
-		constexpr int kOpaque = 250;  // alpha that counts as solid, as compression can leave it a little under
-		constexpr int kSeen   = 8;    // and as anything at all
-		constexpr int kGrey   = 24;   // the most its channels differ by where there's no colour
-		constexpr int kVaries = 8;    // the least they do across it where there's something drawn
+		constexpr int kOpaque = 250;  // alpha that counts as solid, as compression can lower it a little
+		constexpr int kSeen   = 8;    // and as visible at all
+		constexpr int kGrey   = 24;   // the most its channels can differ and still be grey
+		constexpr int kVaries = 8;    // the least they vary if there's something drawn
 
 		if (image->GetMetadata().format != DXGI_FORMAT_R8G8B8A8_UNORM) {
 			auto converted = std::make_shared<DirectX::ScratchImage>();
@@ -177,7 +177,7 @@ namespace ImGui
 			});
 			if (right >= left && bottom >= top) {
 				const auto across = std::max(right - left, bottom - top) + 1;
-				const auto side   = across + std::max<std::ptrdiff_t>(2, across / 6);  // a margin around it
+				const auto side   = across + std::max<std::ptrdiff_t>(2, across / 6);  // leave a margin
 				const auto startX = (left + right + 1 - side) / 2;
 				const auto startY = (top + bottom + 1 - side) / 2;
 
@@ -211,7 +211,7 @@ namespace ImGui
 
 	bool Texture::LoadFile(const std::wstring& a_file, bool a_resizeToScreenRes, const ImageOptions& a_options)
 	{
-		// RGB byte order, as Photo Mode loads, so pixels match what its screenshot code works with
+		// RGB byte order like Photo Mode, so pixels match what its screenshot code works with
 		image = std::make_shared<DirectX::ScratchImage>();
 		if (_wcsicmp(std::filesystem::path(a_file).extension().c_str(), L".dds") == 0) {
 			if (!LoadDDS(a_file, a_options)) {
@@ -233,8 +233,7 @@ namespace ImGui
 		std::size_t height = 0;
 
 		if (a_resizeToScreenRes) {
-			// The helper panel is a fixed logical canvas, unrelated to the
-			// HMD's native per-eye render resolution (see GetResolutionScale).
+			// The helper panel has a fixed size, unrelated to the HMD's resolution (see GetResolutionScale)
 			auto screenSize = RE::BSGraphics::Renderer::GetScreenSize();
 			if (ImGui::Renderer::IsVRHelperConnected()) {
 				const auto& displaySize = ImGui::GetIO().DisplaySize;
@@ -257,7 +256,7 @@ namespace ImGui
 		}
 
 		if (width > 0 && height > 0) {
-			// Fant for shrinking, as it averages every pixel rather than skipping some
+			// Fant for shrinking, as it averages every pixel
 			const auto filter = a_resizeToScreenRes ? DirectX::TEX_FILTER_CUBIC : DirectX::TEX_FILTER_FANT;
 			auto       resized = std::make_shared<DirectX::ScratchImage>();
 			if (SUCCEEDED(DirectX::Resize(*image->GetImage(0, 0, 0), width, height, filter, *resized))) {
@@ -275,7 +274,7 @@ namespace ImGui
 			return false;
 		}
 
-		// The texture and its view in one call, as Photo Mode makes them
+		// Makes the texture and its view in one call, like Photo Mode
 		const auto device = reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder);
 		const bool result = SUCCEEDED(DirectX::CreateShaderResourceView(device, image->GetImages(), 1, image->GetMetadata(), srView.ReleaseAndGetAddressOf()));
 
@@ -288,7 +287,7 @@ namespace ImGui
 	{
 		namespace
 		{
-			// Started with the first request and kept for the session, waiting while there's nothing to load
+			// Starts with the first request, and stays for the session
 			class Workers
 			{
 			public:
@@ -303,7 +302,7 @@ namespace ImGui
 					Start();
 					{
 						std::scoped_lock lock(_lock);
-						// What's being looked at goes ahead of what's being fetched in advance
+						// Urgent images go first, as they're the ones being looked at
 						if (a_request.urgent) {
 							_queue.push_front(std::move(a_request));
 						} else {
@@ -323,7 +322,7 @@ namespace ImGui
 				void Start()
 				{
 					std::call_once(_started, [this] {
-						// Below normal priority and a few at most, so loading never competes with the game
+						// Just a few, below normal priority, so loading doesn't compete with the game
 						const auto count = std::max(2u, std::thread::hardware_concurrency() / 4);
 						for (std::uint32_t i = 0; i < count; ++i) {
 							_threads.emplace_back([this](std::stop_token a_stop) { Run(a_stop); });
@@ -335,7 +334,7 @@ namespace ImGui
 				{
 					::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 
-					// WIC decodes the files, and needs COM on every thread that uses it
+					// WIC needs COM on every thread that uses it
 					const bool com = SUCCEEDED(::CoInitializeEx(nullptr, COINIT_MULTITHREADED));
 
 					while (!a_stop.stop_requested()) {
@@ -398,7 +397,7 @@ namespace ImGui
 					a_request.callback(a_request.pathUtf8.c_str(), a_success, a_request.userdata);
 			}
 
-			// Scaled, made opaque and saved off the render thread, as encoding a .png takes a while
+			// Scales, makes opaque, and saves off the render thread, as encoding a .png takes a while
 			void Write(Request a_request, std::shared_ptr<DirectX::ScratchImage> a_pixels)
 			{
 				std::thread([request = std::move(a_request), pixels = std::move(a_pixels)]() mutable {
@@ -411,7 +410,7 @@ namespace ImGui
 						pixels         = std::move(converted);
 					}
 
-					// The frame's alpha is whatever the game left in it, so it's dropped
+					// The frame's alpha is just whatever the game left in it, so drop it
 					if (ok) {
 						const auto* image = pixels->GetImage(0, 0, 0);
 						for (std::size_t y = 0; y < image->height; ++y) {
@@ -459,7 +458,7 @@ namespace ImGui
 				requests.swap(g_pending);
 			}
 
-			// What FUCK's UI is about to be drawn onto, so it's the frame as shown, less the UI
+			// Whatever FUCK's UI is about to be drawn onto, so it's the frame without the UI
 			ComPtr<ID3D11Texture2D> target;
 			{
 				ID3D11RenderTargetView* rtv = nullptr;
@@ -481,12 +480,12 @@ namespace ImGui
 				return;
 			}
 
-			// The display's pixels to the target's, as the UI can be drawn at another size than the frame
+			// Convert display pixels to the target's, as the two can differ in size
 			const ImVec2 display = GetIO().DisplaySize;
 			const float  sx      = display.x > 0.0f ? static_cast<float>(desc.Width) / display.x : 1.0f;
 			const float  sy      = display.y > 0.0f ? static_cast<float>(desc.Height) / display.y : 1.0f;
 
-			// A typeless or sRGB target is read as its plain format, as the bytes are what's shown. Anything wider is converted later
+			// Read typeless and sRGB targets as plain, as those are the bytes on screen. Anything wider is converted later
 			DXGI_FORMAT format = desc.Format;
 			if (DirectX::IsTypeless(format))
 				format = DirectX::MakeTypelessUNORM(format);
@@ -523,7 +522,7 @@ namespace ImGui
 				const D3D11_BOX box{ x0, y0, 0, x1, y1, 1 };
 				a_context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, target.Get(), 0, &box);
 
-				// Read back at once, which waits on the GPU. Fine for the odd capture
+				// Reading back right away waits on the GPU, which is fine for the odd capture
 				auto                     pixels = std::make_shared<DirectX::ScratchImage>();
 				D3D11_MAPPED_SUBRESOURCE mapped{};
 				bool                     ok     = SUCCEEDED(pixels->Initialize2D(format, stagingDesc.Width, stagingDesc.Height, 1, 1)) &&

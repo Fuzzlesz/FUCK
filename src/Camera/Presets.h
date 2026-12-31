@@ -2,15 +2,15 @@
 
 namespace Camera
 {
-	// Where the subject stood, kept with free-camera presets when asked for
+	// Where the subject stood, optionally saved with free-camera presets
 	struct SubjectTransform
 	{
 		std::array<float, 3> position{};
 		std::array<float, 3> angle{};
-		std::string          cellPlugin;  // plugin and local ID rather than a form ID, so a load order change can't break it
+		std::string          cellPlugin;  // plugin and local ID, so a load order change doesn't break it
 		std::uint32_t        cellLocalID = 0;
 
-		std::optional<float> facingYaw;  // the 3D's heading, as turning moves that rather than the actor's
+		std::optional<float> facingYaw;  // the 3D's heading, as turning doesn't change the actor's
 	};
 
 	// Offsets on the session's base camera, plus the subject's facing relative to it
@@ -26,11 +26,11 @@ namespace Camera
 		std::array<float, 3> framingRect{};  // centre X, centre Y, half height
 		float                framingMargin = 1.0f;
 
-		std::optional<float> facingYaw;  // the subject's heading minus the base camera's, so it holds wherever the base camera is
-		std::optional<float> fovChange;  // the last camera only: its FOV as a change from where its session began, which wins over fov
+		std::optional<float> facingYaw;  // the subject's heading minus the base camera's
+		std::optional<float> fovChange;  // last camera only: the FOV change since its session began, used over fov
 	};
 
-	// A world pose, plus the subject's transform when saved with it
+	// A world pose, with the subject's transform if it was saved
 	struct FreePreset
 	{
 		std::array<float, 3> position{};
@@ -52,17 +52,17 @@ namespace Camera
 		std::optional<FreePreset>   free;
 	};
 
-	// A still-camera context's presets, kept together in one file
+	// All of a still-camera context's presets, in one file
 	struct PresetList
 	{
 		int                         version = 1;
 		std::vector<Preset>         presets;
-		std::optional<OffsetPreset> last;  // the camera as the last kRememberCamera session left it
+		std::optional<OffsetPreset> last;  // where the last kRememberCamera session left the camera
 	};
 
-	// The presets a session can use, under FUCK's camera folder:
-	// free-camera presets are world poses shared by every free-camera session, one file each in camera\free\.
-	// Still-camera presets are relative to the client's camera and see little use, so each context keeps one file, e.g. camera\still\FUCK-RACE.json
+	// The presets a session can use, from FUCK's camera folder.
+	// Free-camera presets are world poses shared by every free-camera session, with a file each in camera\free\.
+	// Still-camera presets are relative to the client's camera, so each context has its own file, e.g. camera\still\FUCK-RACE.json
 	class Presets
 	{
 	public:
@@ -75,18 +75,18 @@ namespace Camera
 		const Preset*              Find(std::string_view a_name) const;
 		const Preset*              FindByHotkey(int a_hotkey) const;
 
-		// Replaces a preset of the same name, keeping its shortcut and whether it's a favourite
+		// Replaces a preset of the same name, keeping its hotkey and favourite
 		void Store(Preset a_preset);
 		bool Remove(std::string_view a_name);
 
-		// Moves the shortcut here from whichever preset had it. 0 clears it
+		// Takes the hotkey from any preset that had it. 0 clears it
 		bool SetHotkey(std::string_view a_name, int a_hotkey);
 		bool SetFavourite(std::string_view a_name, bool a_favourite);
 
-		// The base name followed by the lowest number not already taken, e.g. "Preset 3"
+		// The base name plus the lowest free number, e.g. "Preset 3"
 		std::string MakeUniqueName(std::string_view a_base) const;
 
-		// Still only: the camera as a kRememberCamera session left it, kept beside the presets
+		// Still only: where a kRememberCamera session left the camera
 		const std::optional<OffsetPreset>& GetLast() const { return _last; }
 		void                               StoreLast(const OffsetPreset& a_last);
 		void                               ForgetLast();

@@ -16,11 +16,10 @@
 
 #include "API/IconsFontAwesome6.h"
 
-// Set while a window is drawn, for GetWindowScale() and GetWindowRotation()
+// Set while a window's being drawn, for GetWindowScale() and GetWindowRotation()
 static float s_windowScale    = 1.0f;
 static float s_windowRotation = 0.0f;
 
-// Helper to keep windows within the visible viewport
 void ClampWindowToScreen(ImVec2& pos, const ImVec2& size)
 {
 	const ImGuiIO& io = ImGui::GetIO();
@@ -29,7 +28,6 @@ void ClampWindowToScreen(ImVec2& pos, const ImVec2& size)
 		return;
 	}
 
-	// Simple AABB clamping
 	if (pos.x + size.x > io.DisplaySize.x)
 		pos.x = std::max(0.0f, io.DisplaySize.x - size.x);
 	if (pos.y + size.y > io.DisplaySize.y)
@@ -40,8 +38,8 @@ void ClampWindowToScreen(ImVec2& pos, const ImVec2& size)
 		pos.y = 0.0f;
 }
 
-// Fades everything a window and its child windows drew this frame, for a HUD manager's alpha override.
-// Scaling the vertices catches every colour, including those drawn without the style's alpha (images, rotated quads, raw colours)
+// Fades everything a window and its children drew this frame. Scales the vertices, so it catches anything drawn without the
+// style's alpha (images, rotated quads, raw colours)
 static void ScaleWindowAlpha(ImGuiWindow* a_window, float a_alpha)
 {
 	if (!a_window || !a_window->DrawList)
@@ -52,7 +50,7 @@ static void ScaleWindowAlpha(ImGuiWindow* a_window, float a_alpha)
 		vtx.col           = (vtx.col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha * a_alpha + 0.5f) << IM_COL32_A_SHIFT);
 	}
 
-	// Only children drawn this frame. One that wasn't keeps last frame's list, which isn't drawn
+	// Skip children that weren't drawn this frame, as they still have last frame's list
 	const int frame = ImGui::GetFrameCount();
 	for (auto* child : a_window->DC.ChildWindows) {
 		if (child && child->LastFrameActive == frame)
@@ -60,8 +58,7 @@ static void ScaleWindowAlpha(ImGuiWindow* a_window, float a_alpha)
 	}
 }
 
-// kFadeIn's length, linear: half a second, as RaceMenu's panels' tweens, and the quick one's 8 frames at 60, as SkyUI's inventory
-// and magic panels' PanelShow. 0 without either
+// kFadeIn's length, linear. Half a second like RaceMenu's panels, or 8 frames at 60 like SkyUI's for the quick one
 static double FadeSeconds(FUCK::WindowFlags a_flags)
 {
 	if (a_flags & FUCK::WindowFlags::kFadeInQuick)
@@ -69,9 +66,8 @@ static double FadeSeconds(FUCK::WindowFlags a_flags)
 	return (a_flags & FUCK::WindowFlags::kFadeIn) ? 0.5 : 0.0;
 }
 
-// A closed kFadeIn window fading out: copies of what it and its child windows drew on their last frame, as a closed window isn't
-// drawn again, so its plugin needn't keep drawing it. Pictures and draw callbacks are left out, as what they point at may already be
-// let go. Each copy's colours, places and clips are kept as drawn, so the fade scales from them, and it moves back the way it slid in
+// A closed kFadeIn window fading out. Uses copies of its last frame, so the plugin doesn't have to keep drawing it. Pictures and draw callbacks
+// are left out, as what they point to may be gone. Each copy keeps its original colours, positions, and clips to fade and slide from
 struct ClosingWindow
 {
 	struct Copy
@@ -84,10 +80,10 @@ struct ClosingWindow
 	std::vector<Copy> copies;
 	double            closedAt = 0.0;
 	double            seconds  = 0.0;
-	ImVec2            away{};  // where it goes by the end, from where it was: back to where it first showed
+	ImVec2            away{};  // how far it slides by the end, back to where it first showed
 };
 
-static StringMap<bool>          s_fadeOpen;  // each kFadeIn window's open state as last seen, to catch it closing
+static StringMap<bool>          s_fadeOpen;  // each kFadeIn window's last open state, to catch it closing
 static StringMap<ClosingWindow> s_closing;
 
 static void CopyWindowDrawing(ImGuiWindow* a_window, int a_frame, std::vector<ClosingWindow::Copy>& a_copies)
@@ -95,7 +91,7 @@ static void CopyWindowDrawing(ImGuiWindow* a_window, int a_frame, std::vector<Cl
 	if (!a_window || !a_window->DrawList || a_window->LastFrameActive != a_frame || a_window->DrawList->CmdBuffer.empty())
 		return;
 
-	// Its write position at the end, as ImGui checks a list added to the frame's was written through
+	// ImGui checks that the write pointer is at the end of any list added to the frame
 	ImDrawList* list     = a_window->DrawList->CloneOutput();
 	list->_VtxWritePtr   = list->VtxBuffer.Data + list->VtxBuffer.Size;
 	list->_IdxWritePtr   = list->IdxBuffer.Data + list->IdxBuffer.Size;
@@ -141,15 +137,14 @@ void FUCKMan::DrawClosingWindows(ImDrawData* a_drawData)
 		const bool        open = win->IsOpen();
 		bool&             was  = s_fadeOpen[key];
 
-		// Back open, so its own drawing takes over
+		// Open again, so stop fading the old copy
 		if (open) {
 			if (auto it = s_closing.find(key); it != s_closing.end()) {
 				FreeCopies(it->second);
 				s_closing.erase(it);
 			}
 		} else if (was) {
-			// Only what it drew last frame, so not if it was hidden then, e.g. by 'tm'
-			// The snapshot is last frame's drawing, so its first step out is already one frame along
+			// Only if it was drawn last frame, so not if it was hidden (e.g. by 'tm'). The copy is a frame old, so the fade starts a frame in
 			ClosingWindow closing{ {}, now - ImGui::GetIO().DeltaTime, seconds, {} };
 			ImGuiWindow*  window = ImGui::FindWindowByName(std::format("###{}", key).c_str());
 			CopyWindowDrawing(window, frame - 1, closing.copies);
@@ -170,8 +165,7 @@ void FUCKMan::DrawClosingWindows(ImDrawData* a_drawData)
 			it = s_closing.erase(it);
 			continue;
 		}
-		// Text and frames draw from the font atlas, whose texture ImGui replaces and frees when it grows. A copy made before then
-		// points at the old one, so the fade ends there
+		// ImGui replaces the font atlas's texture when it grows. Older copies point to the old one, so end the fade there
 		auto* atlas = ImGui::GetIO().Fonts->TexData;
 		if (std::ranges::any_of(closing.copies, [atlas](const ClosingWindow::Copy& a_copy) {
 				return std::ranges::any_of(a_copy.list->CmdBuffer, [atlas](const ImDrawCmd& a_cmd) { return a_cmd.ElemCount && a_cmd.TexRef._TexData && a_cmd.TexRef._TexData != atlas; });
@@ -223,7 +217,7 @@ void FUCKMan::ResetEditableLayout(WindowState& a_state)
 	SaveWorkspace();
 }
 
-// Red reset icon at the cursor, as text over an invisible button so it takes the click. Returns true when clicked
+// Red reset icon at the cursor, drawn as text over an invisible button. Returns true when clicked
 bool FUCKMan::DrawResetIcon(float a_rowHeight)
 {
 	ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_ARROW_ROTATE_LEFT);
@@ -239,7 +233,7 @@ bool FUCKMan::DrawResetIcon(float a_rowHeight)
 	return clicked;
 }
 
-// Matches where EditorResizeHandles and EditorRotateHandle in FUCK_API.h put their handles
+// Must match where EditorResizeHandles and EditorRotateHandle in FUCK_API.h put their handles
 static bool IsOverEditHandle(const EditHandles& a_handles, const ImVec2& a_mouse)
 {
 	const float  half   = FUCK::Scale(6.0f);  // corner half size, and the rotation handle's radius
@@ -265,13 +259,13 @@ static bool IsOverEditHandle(const EditHandles& a_handles, const ImVec2& a_mouse
 	return a_handles.resetMax.x > a_handles.resetMin.x && ImRect(a_handles.resetMin, a_handles.resetMax).Contains(a_mouse);
 }
 
-// Handles are drawn over windows in front, but ImGui gives the mouse to the front window before anything is drawn.
-// So before any window is drawn, give the mouse to an edited window whose handle it's over. What you see is what you grab
+// Handles are drawn on top of everything, but ImGui gives the mouse to the front window. So give it to an edited window first if
+// the mouse is over its handles. What you see is what you grab
 void ClaimEditHandleHover()
 {
 	ImGuiContext& g = *GImGui;
 
-	// Leave the mouse alone while something else has it, or a popup is open
+	// Leave the mouse alone while something else has it, or a popup's open
 	if (g.ActiveId != 0 || g.MovingWindow || ImGui::GetTopMostPopupModal())
 		return;
 	if (g.HoveredWindow && (g.HoveredWindow->RootWindow->Flags & ImGuiWindowFlags_Popup))
@@ -281,7 +275,7 @@ void ClaimEditHandleHover()
 	for (auto& [key, state] : s_windowStates) {
 		const EditHandles& handles = state.handles;
 
-		// Only handles drawn in this context last frame, so a closed window's old spots don't count
+		// Only handles drawn in this context last frame, so closed windows don't count
 		if (handles.context != &g || !handles.window || handles.frame < g.FrameCount - 1 || !IsOverEditHandle(handles, mouse))
 			continue;
 
@@ -297,14 +291,13 @@ static ImVec2 CornerOf(const ImVec2& a_min, const ImVec2& a_max, int a_index)
 	return { a_index == 1 || a_index == 2 ? a_max.x : a_min.x, a_index >= 2 ? a_max.y : a_min.y };
 }
 
-// A right-anchored window's right edge, on screen. It's saved from the left, so a spot from a wider screen can be past this one's edge
+// A right-anchored window's right edge. It's saved from the left, so one from a wider screen can end up past this one's edge
 static float VisibleRight(const WindowState& a_state)
 {
 	return std::min(a_state.pos.x, ImGui::GetIO().DisplaySize.x);
 }
 
-// Places the body so its pinned corner sits on the pin, at the body's current size and angle.
-// Rounded to whole pixels, as ImGui snaps the window to a pixel anyway, and a fractional pos would leave the body off-pixel
+// Moves the body so its pinned corner stays on the pin. Rounded to whole pixels, as ImGui snaps windows to a pixel anyway
 static void PinBodyCorner(WindowState& a_state, float a_rotation)
 {
 	const int    k      = a_state.pinCorner;
@@ -328,8 +321,7 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 
 	bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
 
-	// Editor items sit in the margin, outside the content. Restored at the end so they don't count towards the
-	// auto-sized window, as each frame's outline would otherwise grow around the last frame's handles
+	// Editor items sit in the margin. Restored at the end, or an auto-sized window would grow around its own handles each frame
 	ImGuiWindow* window       = ImGui::GetCurrentWindow();
 	ImVec2       contentMax   = window->DC.CursorMaxPos;
 	ImVec2       contentIdeal = window->DC.IdealMaxPos;
@@ -347,7 +339,7 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 		if (result == FUCK::EditorHandleResult::kStarted) {
 			a_state.resizeStartScale = a_state.scale;
 
-			// Hold the body's corner rather than the outline's, as the outline sits a little outside it
+			// Pin the body's corner, as the outline is slightly outside it
 			ImVec2 bodyMin    = { a_pos.x + a_margin.x, a_pos.y + a_margin.y };
 			ImVec2 bodyMax    = { bodyMin.x + a_state.bodySize.x, bodyMin.y + a_state.bodySize.y };
 			a_state.pinCorner = (a_state.resize.corner + 2) % 4;
@@ -361,8 +353,7 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 			a_state.pinFrames = 3;
 	}
 
-	// The body is sized from what was drawn, so it reaches its new size a frame or two after the scale changes.
-	// Keep its held corner in place until then, and save once it's settled
+	// The body takes a frame or two to reach its new size after scaling. Hold its corner in place until then, then save
 	if (a_state.pinCorner >= 0) {
 		PinBodyCorner(a_state, rotation);
 		if (!a_state.resize.IsActive() && --a_state.pinFrames <= 0) {
@@ -371,7 +362,7 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 		}
 	}
 
-	// Reset icon above the outline's top-right, once the window has been moved, scaled or rotated
+	// Reset icon above the outline's top-right, once the window's been moved, scaled, or rotated
 	ImVec2 resetMin, resetMax;
 	if (a_state.IsLayoutModified()) {
 		float  rowH     = ImGui::GetFontSize();
@@ -395,7 +386,7 @@ void FUCKMan::UpdateEditableWindow(WindowState& a_state, const ImVec2& a_pos, co
 			SaveWorkspace();
 	}
 
-	// Remember where the handles are, so next frame they can take the mouse even with a window in front
+	// Remember where the handles are for ClaimEditHandleHover()
 	a_state.handles = { GImGui, window->RootWindow, ImGui::GetFrameCount(), outMin, outMax, rotation, a_scalable, a_rotatable, resetMin, resetMax };
 
 	// Drag from any empty part of the window. Items and handles keep their clicks
@@ -448,7 +439,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 		std::string key      = std::format("{}|{}", win->PluginName(), win->Id());
 		auto&       winState = s_windowStates[key];
 
-		// --- Trigger Event Listeners automatically if state changed! ---
+		// --- Trigger Event Listeners ---
 		bool currentOpen = win->IsOpen();
 		bool wasOpen     = winState.wasOpen;
 		if (currentOpen != winState.wasOpen) {
@@ -460,16 +451,11 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			DispatchWindowEvent(win->PluginName(), win->Id(), currentOpen);
 		}
 
-		// Skip rendering if the game state suppresses the window.
 		if (IsWindowSuppressed(win)) {
 			continue;
 		}
 
-		// In VR, kPassInputToGame windows always render on the separate,
-		// always-on HUD pass instead (see ImGui::Renderer::DrawHud) — split
-		// by which pass this call is for. Flat has no separate pass, so they
-		// stay in the single normal draw there (a_passthroughOnly is always
-		// false on flat; see ImGui::Renderer::Draw).
+		// In VR, kPassInputToGame windows are drawn in their own HUD pass (see ImGui::Renderer::DrawHud). Flat only has the one
 		bool isPassthroughWindow = (win->GetFlags() & FUCK::WindowFlags::kPassInputToGame) != 0;
 		if (a_passthroughOnly ? !isPassthroughWindow : (isPassthroughWindow && REL::Module::IsVR())) {
 			continue;
@@ -495,7 +481,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 
 		winState.anchorRight = anchorRight;
 
-		// A HUD manager's fade, for kHideWithHUD windows. 1 when there's none
+		// A HUD manager's fade, or 1
 		const float hudAlpha = GetHUDWidgetAlpha(win, userFlags);
 
 		// While editing, the margin grows the window past the outline so its handles sit over it
@@ -504,8 +490,8 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			float margin = kEditMargin * a_m.uiScale;
 			editMargin   = { margin, margin };
 
-			// Room for the handles at any angle, so turning never resizes or moves the window.
-			// A fixed-size window's body is its default size, as its margin is added on top below
+			// Leave room for the handles at any angle, so rotating doesn't resize or move the window. Fixed-size windows use their default
+			// size here, as the margin's added below
 			if (rotatable) {
 				ImVec2 body  = autoResize ? winState.bodySize : win->GetDefaultSize();
 				ImVec2 half  = { body.x * 0.5f, body.y * 0.5f };
@@ -513,11 +499,10 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				editMargin   = { std::max(margin, reach - half.x), std::max(margin, reach - half.y) };
 			}
 
-			// Room above the outline for the reset icon, kept even while it's hidden so the window doesn't jump
+			// Room above the outline for the reset icon, even while it's hidden, so the window doesn't jump
 			editMargin.y = std::max(editMargin.y, margin + ImGui::GetFontSize());
 
-			// Whole pixels. ImGui snaps the window to a pixel, so a fractional margin shifts the body by a sub-pixel
-			// amount that can change its measured size, which changes the margin again next frame and jitters
+			// Whole pixels only. ImGui snaps the window to a pixel, so a fractional margin can change the measured size each frame and jitter
 			editMargin = { std::ceil(editMargin.x), std::ceil(editMargin.y) };
 		}
 
@@ -536,7 +521,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			flags |= ImGuiWindowFlags_NoResize;
 		if (autoResize)
 			flags |= ImGuiWindowFlags_AlwaysAutoResize;
-		// Editable windows are moved by the Host's own drag below, not ImGui's
+		// Editable windows use the Host's own drag below
 		if (noMove || editable)
 			flags |= ImGuiWindowFlags_NoMove;
 
@@ -558,7 +543,6 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 		bool wasCollapsed     = winState.wasCollapsed;
 		winState.wasCollapsed = isCollapsed;
 
-		// Get Metrics from Interface
 		ImVec2 targetSize = win->GetDefaultSize();
 
 		// Handle collapse override
@@ -568,7 +552,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			targetSize.x  = targetW;
 			flags |= ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize;
 		} else if (wasCollapsed) {
-			// Prefer the in-session captured pre-collapse size; fall back to persisted size
+			// Prefer this session's pre-collapse size, then the saved one
 			if (winState.preCollapseSize.x > 0.0f)
 				targetSize = winState.preCollapseSize;
 			else if (winState.size.x > 0.0f)
@@ -579,17 +563,17 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 		bool isCustomPos = (userFlags & FUCK::WindowFlags::kCustomPosition);
 
 		if (editable) {
-			// Follow the default until the user moves it, so a consumer's default can change with its size
+			// Follow the default until the user moves it, as plugins can change theirs
 			if (!winState.hasLoadedPos)
 				winState.pos = win->GetDefaultPos();
 
-			// Last frame's width places a right-anchored window. The margin keeps the content where it was
+			// Use last frame's width to place a right-anchored window. The margin keeps the content where it was
 			float  left   = anchorRight ? VisibleRight(winState) - winState.bodySize.x : winState.pos.x;
 			ImVec2 winPos = { left - editMargin.x, winState.pos.y - editMargin.y };
 			FUCK::SetNextWindowPos(winPos, ImGuiCond_Always);
 		} else if (!isCustomPos) {
 			if (noMove) {
-				// Rigidly enforce the default position for immovable windows
+				// Unmovable windows always stay at their default position
 				ImVec2 defPos = win->GetDefaultPos();
 				ClampWindowToScreen(defPos, targetSize);
 				FUCK::SetNextWindowPos(defPos, ImGuiCond_Always);
@@ -604,15 +588,13 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			}
 		}
 
-		// If AutoResize is active, ImGui shrinks the window dynamically. We bypass hard size forcing.
+		// ImGui sizes kAutoResize windows itself, so don't force a size
 		if (editable && !autoResize && !isCollapsed) {
-			// The edit margin is added around the body rather than taken out of it, so the body keeps its size
-			// whether or not it's being edited. Editable windows are resized by their scale handles, not their edges
+			// Add the edit margin around the body, so it stays the same size while editing. These resize by their handles, not their edges
 			flags |= ImGuiWindowFlags_NoResize;
 			FUCK::SetNextWindowSize({ targetSize.x + editMargin.x * 2.0f, targetSize.y + editMargin.y * 2.0f }, ImGuiCond_Always);
 		} else if (isCollapsed) {
-			// Held at the width it had open, auto-sized or not. Collapsed, an auto-sized window has only its title bar to fit, and the
-			// close button sits a little in from the right edge it's placed by, so each frame it would fit a little narrower
+			// Hold the width it had open. Otherwise an auto-sized window would only fit its title bar, and shrink a little every frame
 			ImGui::SetNextWindowSizeConstraints(ImVec2(targetSize.x, 0.0f), ImVec2(targetSize.x, FLT_MAX));
 		} else if (!autoResize) {
 			ImVec2    sz       = ((winState.size.x != -1.0f) ? winState.size : targetSize);
@@ -621,7 +603,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 		}
 
 		// --- Host Chrome Interaction Protection ---
-		// Works from the live position, so custom-positioned windows are covered too
+		// Uses the live position, so custom-positioned windows work too
 		bool mouseOverChrome = false;
 		if (!noDecoration) {
 			ImVec2 mouse      = ImGui::GetMousePos();
@@ -631,7 +613,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 			float paddingY      = (userFlags & FUCK::WindowFlags::kNoBackground) ? 0.0f : a_m.pad.y;
 			float chromeBottomY = checkPos.y + paddingY + a_m.titleH + 1.0f;
 
-			// When collapsed, the entire window is basically just the chrome + padding.
+			// When collapsed, the entire window is basically just the chrome + padding
 			if (winState.isCollapsed) {
 				float checkHeight = (winState.liveSize.y != -1.0f) ? winState.liveSize.y : (paddingY * 2.0f + a_m.titleH + 1.0f);
 				chromeBottomY     = checkPos.y + checkHeight;
@@ -654,7 +636,6 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 
 		bool open = true;
 
-		// While editing, the margin grows the window past the outline so the corner handles sit over it
 		if (!noDecoration || (userFlags & FUCK::WindowFlags::kNoBackground)) {
 			// Push 0 padding for decorated windows and background-less overlays
 			FUCK::PushStyleVar(ImGuiStyleVar_WindowPadding, editMargin);
@@ -666,29 +647,27 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 		// Combine the display title with the Host's unique tracking key
 		std::string windowLabel = std::format("{}###{}", title, key);
 
-		// FUCK::BeginWindow() draws the background and border itself when corners are inverted, as ImGui only rounds
-		// them outwards. Whether it does, for the title bar below
+		// Whether FUCK::BeginWindow() draws the background and border itself, as ImGui can't invert corners
 		const bool themedBg = !(userFlags & FUCK::WindowFlags::kNoBackground) && ImGui::UseInvertedCorners() && ImGui::GetStyle().WindowRounding > 0.0f;
 
-		// Use the formatted string instead of raw title
 		const bool visible = FUCK::BeginWindow(windowLabel.c_str(), &open, flags);
 		ImGui::GetCurrentWindow()->StateStorage.SetInt(ImHashStr("##FUCK_MenuKeys"), static_cast<int>(userFlags));
 
 		if (visible) {
 			if (poppedInvisibleBg) {
-				ImGui::PopStyleColor(2);  // Clear WindowBg and Border
+				ImGui::PopStyleColor(2);  // WindowBg and Border
 			}
 
 			ImVec2 curPos  = FUCK::GetWindowPos();
 			ImVec2 curSize = FUCK::GetWindowSize();
 
-			// Update live state for chrome protection
+			// For chrome protection
 			winState.livePos   = curPos;
 			winState.liveSize  = curSize;
 			winState.isFocused = ImGui::IsWindowFocused();
 
-			// An auto-sized window is capped to the screen, so a big enough widget would read back smaller than it is.
-			// Work its size out from the content instead, which isn't capped. It's the same sum ImGui uses to fit the window
+			// ImGui caps auto-sized windows to the screen, so big widgets would read back smaller than they are. Work the size out from the
+			// content instead, with the same sum ImGui uses
 			ImVec2 fullSize = curSize;
 			if (editable && autoResize) {
 				ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -711,10 +690,9 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				}
 			}
 
-			// Auto-save settings on move/resize end preventing overwrite during collapse.
-			// Editable windows save their own position, which isn't the window's corner.
-			// Only what changed while the mouse was held counts, so a click anywhere doesn't save a window the user
-			// never touched, and a window that sizes itself to its content doesn't save its size at all
+			// Auto-save on move/resize end, preventing overwrite during collapse. Editable windows save their own position.
+			// Only counts changes made while the mouse was held, so clicking somewhere else doesn't save a window the user never touched.
+			// Windows that size themselves never save their size
 			if (!editable && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
 				winState.pressPos  = curPos;
 				winState.pressSize = curSize;
@@ -746,7 +724,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				// --- Window Chrome Decoration (unscaled) ---
 				float winWidth = FUCK::GetWindowSize().x;
 
-				// Inverted corners cut into the ends of the title bar, so its icons move in clear of them
+				// Inverted corners cut into the title bar, so move the icons in to clear them
 				const float cornerInset = themedBg ? ImGui::GetWindowCornerInset() : 0.0f;
 
 				ImVec2 headerStartCursor = FUCK::GetCursorPos();
@@ -760,21 +738,20 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				float iconW = 0.0f;
 
 				if (iconArrow) {
-					// Calculate exact physical dimensions of the arrow first
 					bool pointsDown = !isCollapsed;
 					auto ap         = chromeArrow(pointsDown, a_m.titleH);
 
-					// Lock horizontal container width to its maximum dimension to prevent shifting on rotation
+					// Lock the width to the arrow's largest dimension to prevent shifting on rotation
 					float maxIconDim = std::max(ap.drawSize.x, ap.drawSize.y);
 					float btnWidth   = (a_m.titleIconPadX * 2.0f) + maxIconDim;
 
-					// Tightly wrap the invisible button around the graphic
+					// Wrap the invisible button tightly around the graphic
 					if (ImGui::InvisibleButton("##CollapseToggle", ImVec2(btnWidth, a_m.titleH))) {
 						winState.isCollapsed = !isCollapsed;
 						if (!isCollapsed) {
 							// Capture the true live size before we force it to titleH next frame
 							winState.preCollapseSize = FUCK::GetWindowSize();
-							// Also persist it as the canonical size so cross-session restore works
+							// Save it too, so it can be restored next session
 							winState.size = winState.preCollapseSize;
 						}
 						SaveWorkspace();
@@ -791,7 +768,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 					ImGui::DrawArrowIcon(ImGui::GetWindowDrawList(), drawPos, ap.drawSize, iconColor,
 						pointsDown ? ImGui::IconDirection::kDown : ImGui::IconDirection::kRight);
 
-					// Give the title text slightly more breathing room past the exact button width
+					// Give the title a bit more room past the button
 					iconW = btnWidth + a_m.titleIconPadX;
 				}
 
@@ -802,8 +779,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				ImGui::GetWindowDrawList()->AddText(baseFont, a_m.titleFontSize,
 					FUCK::GetCursorScreenPos(), ImGui::GetColorU32(ImGuiCol_Text), title);
 
-				// The title is drawn rather than laid out, so it doesn't count towards the window's content. An auto-sized
-				// window would otherwise fit to its body alone and could cut the title off, or run it under the close button
+				// The title's drawn, not laid out, so auto-sized windows don't account for it. Without this, they could cut it off
 				if (autoResize) {
 					const float  titleW = baseFont->CalcTextSizeA(a_m.titleFontSize, FLT_MAX, 0.0f, title).x;
 					const float  needed = cornerInset + iconW + titleW + a_m.titleH + a_m.headerPadding + cornerInset;
@@ -859,7 +835,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				}
 
 				// 4. Separator
-				// ImGui's own, not FUCK::'s, which pads consumers' separators and would push the chrome down
+				// ImGui's own, as FUCK's adds padding for plugins and would push the chrome down
 				FUCK::SetCursorPos({ headerStartCursor.x, a_m.titleH });
 				ImGui::SeparatorThick();
 
@@ -872,18 +848,14 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 					ImGuiChildFlags  childFlags  = ImGuiChildFlags_AlwaysUseWindowPadding;
 					ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoBackground;
 
-					// A (0, 0) child fills what's left of the window, so on its own it takes the window's size rather than
-					// giving it one, and an auto-sized window never sees the consumer's content, staying as small as it
-					// started. Sized to its content instead, the window then fits around it
+					// A (0, 0) child fills the window instead of sizing it, so auto-sized windows never grow. Size it to its content instead
 					if (autoResize)
 						childFlags |= ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY;
 
 					// Themed for its scrollbar, which would otherwise run into the window's bottom corner
 					if (ImGui::BeginChildThemed("##Content", ImVec2(0, 0), childFlags, windowFlags)) {
-						// Items fill the body's width. Not in an auto-sized one, where the width comes from the items, so
-						// filling it would hold the body at whatever width it first had. Those take ImGui's own default,
-						// and a consumer wanting set widths sets them. The width is set as the body's own rather than pushed, so
-						// a width the consumer pushes is the only one on the stack, which is how labelled widgets know to keep it
+						// Items fill the body's width, except in auto-sized windows, where the items set the width. Set on the window instead of pushed, so
+						// labelled widgets can tell when a plugin pushes its own
 						if (!autoResize)
 							ImGui::GetCurrentWindow()->DC.ItemWidth = ImGui::GetContentRegionAvail().x;
 						PushContentScale(a_m, ignoreUserScale);
@@ -903,7 +875,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				}
 			} else {
 				// --- No Chrome Decoration ---
-				// Rotated content can reach past the window's corners, so don't clip it to the window
+				// Rotated content can go past the window's corners, so don't clip it
 				if (rotatable)
 					ImGui::PushClipRect({ 0.0f, 0.0f }, ImGui::GetIO().DisplaySize, false);
 
@@ -926,7 +898,7 @@ void FUCKMan::DrawPluginWindows(const LayoutMetrics& a_m, bool a_passthroughOnly
 				winState.shownAtSet = true;
 			}
 
-			// Fade everything it drew this frame, chrome and content alike: a HUD manager's fade, and kFadeIn's as it opens
+			// Fade everything it drew this frame, for a HUD manager or kFadeIn
 			float alpha = hudAlpha;
 			if (const double fade = FadeSeconds(userFlags); fade > 0.0 && winState.openedAt >= 0.0)
 				alpha *= static_cast<float>(std::clamp((ImGui::GetTime() - winState.openedAt) / fade, 0.0, 1.0));

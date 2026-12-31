@@ -4,9 +4,9 @@ namespace FUCK::Host
 {
 	FUCK_Interface* CreateInterface();
 
-	// The child a decorated window's Draw() runs in, so SetWindowPos/Size can apply to the window itself
+	// The child a decorated window's Draw() runs in, so SetWindowPos/Size can move the window itself
 	void SetContentChild(ImGuiWindow* a_child);
 
-	// Frees the images plugins let go of, once the frame they may have been drawn in is
+	// Frees images that plugins released, once the frame's drawn
 	void ReleaseLetGoImages();
 }

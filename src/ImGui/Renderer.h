@@ -4,8 +4,8 @@ namespace ImGui::Renderer
 {
 	inline std::atomic initialized{ false };
 
-	// Held while a frame's drawn and while the input hook runs, as outside paused menus the game feeds input from its job threads, so
-	// the two never touch ImGui and FUCK's state at once
+	// Held while drawing and while the input hook runs. Outside paused menus, the game sends input from its job threads, which would
+	// otherwise touch ImGui and FUCK's state at the same time
 	inline std::recursive_mutex frameLock;
 
 	namespace DisplayTweaks
@@ -19,9 +19,7 @@ namespace ImGui::Renderer
 	void LoadSettings(const CSimpleIniA& a_ini);
 	void Install();
 
-	// ImGuiVRHelper (VR overlay) client. Connect at kPostPostLoad, by which point
-	// the helper has registered its handshake listener regardless of load order.
-	// On flat screen / helper absent this never connects and stays inert.
+	// ImGuiVRHelper (VR overlay) client. Connect at kPostPostLoad, once the helper's listening. Never connects on flat or without it
 	void ConnectVRHelper();
 	bool IsVRHelperConnected();
 }

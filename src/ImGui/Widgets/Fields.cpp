@@ -52,8 +52,7 @@ namespace ImGui
 		s_FormCaches.clear();
 	}
 
-	// A combo's closed preview text. Drawn here rather than by BeginCombo(), which runs it to the frame's edge,
-	// under the dropdown icon and into any cut-away corners
+	// A closed combo's preview text. BeginCombo() would run it under the dropdown icon and into any cut-away corners
 	static void DrawComboPreview(ImDrawList* a_drawList, const ImRect& a_frame, const char* a_text, float a_padX, float a_padY)
 	{
 		if (!a_text || !a_text[0])
@@ -61,7 +60,7 @@ namespace ImGui
 
 		const float  reach = InvertedCornerReach(a_frame, GetFrameRounding(), a_padY);
 		const ImVec2 min   = { std::floor(a_frame.Min.x + std::max(a_padX, reach)), a_frame.Min.y + a_padY };
-		const ImVec2 max   = { a_frame.Max.x - a_frame.GetHeight(), a_frame.Max.y };  // stops at the dropdown icon's square
+		const ImVec2 max   = { a_frame.Max.x - a_frame.GetHeight(), a_frame.Max.y };  // stops at the dropdown icon
 		if (max.x <= min.x)
 			return;
 
@@ -90,7 +89,7 @@ namespace ImGui
 
 		float borderSize = GetUserStyleVar(USER_STYLE::kButtonBorderSize) * currentFontScale;
 		float padX       = std::floor(std::max(GetStyle().FramePadding.x, borderSize + (8.0f * scale)));
-		float padY       = 7.0f * GetDynamicWidgetScale();  // a button's, so it's the same height
+		float padY       = 7.0f * GetDynamicWidgetScale();  // same as a button's
 
 		auto CalcListHeight = [&](int items_count) -> float {
 			if (items_count <= 0)
@@ -101,7 +100,7 @@ namespace ImGui
 			return std::round((actualFontSize + spacingY) * items_count - spacingY + (padY * 2.0f) + (GetStyle().ChildBorderSize * 2.0f));
 		};
 
-		// Capture the default frame height BEFORE we push our custom padding
+		// Get the default frame height BEFORE we push our custom padding
 		float defaultFrameH = std::round(GetFrameHeight());
 
 		PushStyleVar(ImGuiStyleVar_FramePadding, { padX, padY });
@@ -119,22 +118,21 @@ namespace ImGui
 
 		float designPadY = 15.0f * Renderer::GetResolutionScale();
 		float popupPad   = std::round(std::max(0.0f, designPadY - (2.0f * scale)));
-		// Deeper, so the filter row sits clear of the dropdown's cut-away corners. ImGui keeps the sides at padX
+		// Extra padding, so the filter clears the dropdown's cut-away corners. The sides stay at padX
 		popupPad = std::max(popupPad, InvertedCornerClearance(GetStyle().PopupRounding, padX));
 
 		float       frameH         = GetFrameHeight();
 		ImDrawList* parentDrawList = GetWindowDrawList();
 
-		// nonListH = filter input row + spacing between it and the child + outer popup top+bottom padding + border
+		// Everything but the list: the filter row, spacing, popup padding, and border
 		float nonListH = std::round(defaultFrameH + GetStyle().ItemSpacing.y + (popupPad * 2.0f) + (GetStyle().PopupBorderSize * 2.0f));
 
-		// Pre-compute the popup height before BeginCombo
 		float committedPopupH = 0.0f;
 		if (!(g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSizeConstraint)) {
 			int   heightInItemsPre = std::max(2, popup_max_height_in_items);
 			float idealListH_pre   = CalcListHeight(std::min(static_cast<int>(items.size()), heightInItemsPre));
 
-			// Use the larger of above/below space since we don't know direction yet
+			// Use the larger space above or below, as we don't know which way it opens yet
 			ImVec2 displaySize_pre = GetIO().DisplaySize;
 			float  maxSpace_pre    = std::max(
                 displaySize_pre.y - (widgetPos.y + frameH) - (8.0f * scale),
@@ -161,7 +159,7 @@ namespace ImGui
 
 		ImVec4 textBoxColor = GetUserStyleColorVec4(USER_STYLE::kComboBoxTextBox);
 
-		// Filled here rather than by BeginCombo, so the frame follows the theme's corners
+		// Filled here instead of by BeginCombo(), so the frame uses the theme's corners
 		AddThemedRectFilled(parentDrawList, ImRect(std::floor(widgetPos.x), std::floor(widgetPos.y), std::floor(widgetPos.x + width), std::floor(widgetPos.y + frameH)), ColorConvertFloat4ToU32(textBoxColor), GetFrameRounding());
 		DrawComboPreview(parentDrawList, ImRect(widgetPos, widgetPos + ImVec2(width, frameH)), preview, padX, padY);
 		PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
@@ -171,7 +169,7 @@ namespace ImGui
 		PushStyleColor(ImGuiCol_Text, GetUserStyleColorVec4(USER_STYLE::kComboBoxText));
 		PushStyleColor(ImGuiCol_PopupBg, textBoxColor);
 
-		// Focus shows on the border, as on drags and sliders, rather than ImGui's nav cursor
+		// Show focus on the border like drags and sliders, not with ImGui's nav cursor
 		PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
 
 		PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(popupPad, popupPad));
@@ -181,7 +179,7 @@ namespace ImGui
 		PopStyleVar(4);
 		PopStyleColor(6);
 
-		// Detect if opened Upwards
+		// Detect if opened upwards
 		bool opensUp = false;
 		if (isOpen) {
 			ImGuiWindow* popupWindow = GetCurrentWindow();
@@ -220,8 +218,7 @@ namespace ImGui
 		bool             filtering      = pattern[0] != '\0';
 		const bool       has_favourites = a_favourites != nullptr;
 
-		// The badges' slot, as wide as the widest of their icons for the row's height, kept at every row's end whenever any row has one,
-		// so the badges and the favourite stars beside them line up down the list whichever rows have them
+		// Reserve space for the widest badge on every row if any row has one, so badges and stars line up
 		float badgeAspect = 0.0f;
 		for (const auto key : a_badgeKeys) {
 			if (key == 0)
@@ -326,7 +323,7 @@ namespace ImGui
 			ImGuiListClipper clipper;
 			clipper.Begin(show_count);
 
-			// Ensure active item is always clipped in so SetScrollHereY resolves accurately
+			// Keep the active item from being clipped so SetScrollHereY works
 			int focus_idx = -1;
 			if (navigateToItems && show_count > 0) {
 				focus_idx = 0;
@@ -346,7 +343,7 @@ namespace ImGui
 				for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
 					int idx = displayIndices[i];
 
-					// Push the index to guarantee unique IDs for identical labels
+					// Unique IDs for identical labels
 					PushID(idx);
 
 					std::string_view itemStr(items[idx]);
@@ -383,7 +380,7 @@ namespace ImGui
 							*a_hovered = idx;
 						}
 
-						// Badge centred in its slot at the row's end, the favourites star to the slot's left
+						// Badge at the end of the row, with the star to its left
 						const float rowH   = GetItemRectSize().y;
 						const float badgeH = std::round(rowH * 0.8f);
 						const float slotW  = std::round(badgeH * badgeAspect);
@@ -396,7 +393,7 @@ namespace ImGui
 							}
 						}
 
-						// Show tooltip if the text is too wide to fit in the available combo box space
+						// Show the full text in a tooltip if it doesn't fit
 						if (itemHovered && (CalcTextSize(items[idx].c_str()).x > availW - padX)) {
 							SetTooltipEx(items[idx].c_str());
 						}
@@ -415,7 +412,7 @@ namespace ImGui
 							}
 
 							if (isFav || itemHovered) {
-								// Hit-tested by hand, bypassing ImGui's item overlap, as the star sits on the row's own item
+								// Hit-tested by hand, as the star's on top of the row's own item
 								const ImRect row(GetItemRectMin(), ImVec2(GetItemRectMin().x + availW, GetItemRectMax().y));
 								const float  inset = padX + (slotW > 0.0f ? slotW + 5.0f * scale : 0.0f);
 								const auto   star  = PlaceFavouriteStar(row, GetFontSize() * 0.85f, inset, 5.0f * scale);
@@ -431,7 +428,7 @@ namespace ImGui
 							}
 						}
 
-						// If the user clicked the row but was hovering the star, don't trigger the item selection
+						// Clicking the star shouldn't select the item
 						if (mainClicked && !starHovered) {
 							*current_item = idx;
 							changed       = true;
@@ -471,7 +468,7 @@ namespace ImGui
 
 		float borderSize = GetUserStyleVar(USER_STYLE::kButtonBorderSize) * currentFontScale;
 		float padX       = std::floor(std::max(GetStyle().FramePadding.x, borderSize + (8.0f * scale)));
-		float padY       = 7.0f * GetDynamicWidgetScale();  // a button's, so it's the same height
+		float padY       = 7.0f * GetDynamicWidgetScale();  // same as a button's
 
 		auto CalcListHeight = [&](int num_items) -> float {
 			if (num_items <= 0)
@@ -493,15 +490,14 @@ namespace ImGui
 		float  width     = std::round(CalcItemWidth());
 		float  frameH    = std::round(GetFrameHeight());
 
-		// Pushed for the dropdown, so it matches the height worked out from it. Deeper with deep cut-away corners, so
-		// the first and last rows' highlight clears them, as it reaches half the item spacing past each row
+		// Pushed for the dropdown, so its height matches the calculation. Deeper for cut-away corners, so the rows clear them
 		const ImVec2 spacing   = GetStyle().ItemSpacing;
 		const float  corner    = InvertedCornerClearance(GetStyle().PopupRounding, padX - std::floor(spacing.x * 0.5f));
 		float        popupPadY = std::round(15.0f * Renderer::GetResolutionScale());
 		if (corner > 0.0f)
 			popupPadY = std::max(popupPadY, corner + std::ceil(spacing.y * 0.5f));
 
-		// Compute an exact popup height so ImGui never allocates outer scrollbar space.
+		// Use the exact popup height so ImGui never adds a scrollbar
 		float maxPopupH = std::round((popupPadY * 2.0f) + CalcListHeight(std::min(items_count, popup_max_height_in_items)) + (GetStyle().PopupBorderSize * 2.0f));
 
 		if (!(g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSizeConstraint)) {
@@ -515,7 +511,7 @@ namespace ImGui
 		PushStyleColor(ImGuiCol_Text, GetUserStyleColorVec4(USER_STYLE::kComboBoxText));
 		PushStyleColor(ImGuiCol_PopupBg, GetUserStyleColorVec4(USER_STYLE::kComboBoxTextBox));
 
-		// Focus shows on the border, as on drags and sliders, rather than ImGui's nav cursor
+		// Show focus on the border like drags and sliders, not with ImGui's nav cursor
 		PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
 
 		ImDrawList* parentDrawList = GetWindowDrawList();
@@ -540,7 +536,7 @@ namespace ImGui
 		PopStyleVar(4);
 		PopStyleColor(6);
 
-		// Detect if opened Upwards
+		// Detect if opened upwards
 		bool opensUp = false;
 		if (isOpen) {
 			ImGuiWindow* popupWindow = GetCurrentWindow();
@@ -556,7 +552,7 @@ namespace ImGui
 			SetWindowFontScale(currentFontScale);
 
 			for (int i = 0; i < items_count; i++) {
-				// Push the index to guarantee unique IDs for identical labels
+				// Unique IDs for identical labels
 				PushID(i);
 
 				std::string_view itemStr(items[i]);
@@ -601,7 +597,7 @@ namespace ImGui
 		const float scale            = GetDynamicWidgetScale();
 		const float borderSize       = GetUserStyleVar(USER_STYLE::kButtonBorderSize) * currentFontScale;
 		const float padX             = std::floor(std::max(GetStyle().FramePadding.x, borderSize + (8.0f * scale)));
-		const float padY             = 7.0f * scale;  // a button's, so it's the same height
+		const float padY             = 7.0f * scale;  // same as a button's
 
 		PushStyleVar(ImGuiStyleVar_FramePadding, { padX, padY });
 		PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -611,7 +607,7 @@ namespace ImGui
 		const float  width     = std::round(a_width > 0.0f ? a_width : CalcItemWidth());
 		const float  frameH    = std::round(GetFrameHeight());
 
-		// The dropdown's tallest, for a_itemCount rows as ComboStyled sizes its own, deeper with deep cut-away corners
+		// Max dropdown height for a_itemCount rows, same sizing as ComboStyled
 		const ImVec2 spacing   = GetStyle().ItemSpacing;
 		const float  corner    = InvertedCornerClearance(GetStyle().PopupRounding, padX - std::floor(spacing.x * 0.5f));
 		float        popupPadY = std::round(15.0f * Renderer::GetResolutionScale());
@@ -620,7 +616,7 @@ namespace ImGui
 		const int   rows   = std::clamp(a_itemCount, 1, 8);
 		const float listH  = std::round((GetFontSize() + spacing.y) * rows - spacing.y);
 		const float popupH = std::round(popupPadY * 2.0f + listH + GetStyle().PopupBorderSize * 2.0f);
-		// Fitted to its rows up to that height, as the caller's rows may be fewer than it said, or taller
+		// Fit the rows up to that height, as the caller may not draw exactly what it said
 		SetNextWindowSizeConstraints({ width, 0.0f }, { FLT_MAX, popupH });
 
 		PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
@@ -635,8 +631,7 @@ namespace ImGui
 		AddThemedRectFilled(parentDrawList, box, GetUserStyleColorU32(USER_STYLE::kComboBoxTextBox), GetFrameRounding());
 		DrawComboPreview(parentDrawList, box, a_preview ? a_preview : "", padX, padY);
 
-		// The width for this item alone, as an open dropdown is the current window after BeginCombo, so nothing pushed on the
-		// parent can be popped here
+		// Only set the width for this item. BeginCombo() makes the dropdown the current window, so anything pushed here couldn't be popped
 		SetNextItemWidth(width);
 		PushStyleVar(ImGuiStyleVar_WindowPadding, { padX, popupPadY });
 		const bool isOpen = BeginComboThemed(a_id, nullptr, ImGuiComboFlags_NoArrowButton);
@@ -674,8 +669,8 @@ namespace ImGui
 		auto*        drawList     = GetWindowDrawList();
 		AddThemedRectFilled(drawList, frame, GetUserStyleColorU32(USER_STYLE::kComboBoxTextBox), rounding);
 
-		// A focused results child belongs to its filter's panel. An open popup owns its own focus.
-		// Lock the key to the first eligible field in a shared focus scope.
+		// Focus in the results list still counts as the filter's panel, but an open popup has its own.
+		// Lock the key to the first eligible field in a shared focus scope
 		constexpr auto focusFlags = ImGuiFocusedFlags_ChildWindows | ImGuiFocusedFlags_NoPopupHierarchy;
 		if (GetActiveID() == 0 && !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) &&
 			!(flags & ImGuiInputTextFlags_ReadOnly) && IsWindowFocused(focusFlags) &&
@@ -692,7 +687,7 @@ namespace ImGui
 		SetNextItemWidth(showIcon ? width - iconWidth : width);
 		const bool changed     = InputTextWithHint(id.c_str(), hint ? hint : TRANSLATE("$FUCK_Sidebar_FilterHint"), buf, buf_size, flags);
 		bool       highlighted = IsItemHovered() || IsItemActive() || IsWidgetFocused(GetID(id.c_str()));
-		// Read the field's focus before submitting the clear button, which has its own navigation ID.
+		// Check this before drawing the clear button, which has its own navigation ID
 		if (inputFocused)
 			*inputFocused = IsItemFocused() || IsItemActive();
 		if (IsItemActivated())
@@ -703,7 +698,7 @@ namespace ImGui
 		bool cleared = false;
 		if (showIcon) {
 			SameLine(0.0f, 0.0f);
-			// SameLine restores the outer row's Y, which may differ from the field's top.
+			// SameLine() restores the outer row's Y, which may not match the field's
 			const ImVec2 slot(GetCursorScreenPos().x, frame.Min.y);
 			SetCursorScreenPos(slot);
 
@@ -721,7 +716,7 @@ namespace ImGui
 			}
 			highlighted |= clearHovered;
 
-			// Centre the visible glyph, as the icon sits higher than the middle of the text line.
+			// Centre the visible glyph, as the icon sits higher than the middle of the text line
 			const bool   showClear = canClear && !cleared;
 			const char*  icon      = showClear ? ICON_FA_XMARK : ICON_FA_MAGNIFYING_GLASS;
 			unsigned int codepoint = 0;
@@ -769,7 +764,7 @@ namespace ImGui
 
 		std::string idStr = LeftAlignedText(label);
 
-		// Filled here rather than by InputText, so the frame follows the theme's corners
+		// Filled here instead of by InputText(), so the frame uses the theme's corners
 		const ImVec2 framePos = GetCursorScreenPos();
 		AddThemedRectFilled(GetWindowDrawList(), ImRect(framePos, framePos + ImVec2(CalcItemWidth(), GetFrameHeight())), GetUserStyleColorU32(USER_STYLE::kComboBoxTextBox), GetFrameRounding());
 
@@ -777,7 +772,7 @@ namespace ImGui
 		PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_FrameBgActive,  ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_Text,           GetUserStyleColorVec4(USER_STYLE::kComboBoxText));
-		PushStyleColor(ImGuiCol_NavCursor,      ImVec4(0, 0, 0, 0));  // Focus shows on the border, as on drags and sliders
+		PushStyleColor(ImGuiCol_NavCursor,      ImVec4(0, 0, 0, 0));  // Focus shows on the border
 
 		bool res = InputText(idStr.c_str(), buf, buf_size, flags);
 
@@ -794,7 +789,7 @@ namespace ImGui
 
 	bool ComboForm(const char* label, RE::FormID* currentFormID, RE::FormType formType)
 	{
-		// Caches forms based on requested type to prevent continuous expensive lookups
+		// Cache forms by type to prevent expensive lookups every frame
 		ImGuiID id       = GetID(label);
 		ImGuiID cacheKey = ImHashData(&formType, sizeof(formType), id);
 

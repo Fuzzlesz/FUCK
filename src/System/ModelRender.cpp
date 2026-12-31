@@ -7,7 +7,7 @@
 #include <render/game/Capture.h>
 #include <render/game/Game.h>
 
-// The reading and drawing are skyrim-render-core's. What's here is FUCK's own: the queue, face tints, the .png writer, and the API's MeshDraw
+// skyrim-render-core does the reading and drawing. This has FUCK's own parts: the queue, face tints, .png writer, and the API's MeshDraw
 namespace ModelRender
 {
 	namespace
@@ -16,9 +16,7 @@ namespace ModelRender
 
 		constexpr std::uint32_t kTintSize = 512;
 
-		// A mask's strength per texel at the tint's size, kept for the next face as most share them. Greyscale masks keep it in
-		// their colour, others in their alpha, so it's the colour when that varies and the alpha when it doesn't. A byte a texel, and
-		// let go of whole once it holds a few races' worth, as the masks a preset menu walks through would otherwise all stay
+		// Tint masks, scaled and kept, as most faces share them. Clears once it's holding a few races' worth, to limit memory
 		constexpr std::size_t kTintMasksKept = 64;  // a quarter of a megabyte each
 
 		const std::vector<std::uint8_t>* TintMask(const std::string& a_path)
@@ -50,12 +48,12 @@ namespace ModelRender
 				logger::warn("RenderModel: couldn't read the tint mask {}", path);
 				return nullptr;
 			}
-			// Without WIC, which needs COM, and the render thread hasn't started it
+			// Don't use WIC, as it needs COM, which isn't started on the render thread
 			constexpr auto filter = DirectX::TEX_FILTER_LINEAR | DirectX::TEX_FILTER_FORCE_NON_WIC;
 
 			const DirectX::Image* image  = loaded.GetImage(0, 0, 0);
 			const DXGI_FORMAT     format = loaded.GetMetadata().format;
-			// Already in the layout read below, so only the others are converted, as converting to the same format is refused
+			// Only convert if it isn't already in this format, as converting to the same one fails
 			HRESULT hr = S_OK;
 			if (DirectX::IsCompressed(format))
 				hr = DirectX::Decompress(*image, DXGI_FORMAT_R8G8B8A8_UNORM, plain);
@@ -74,9 +72,8 @@ namespace ModelRender
 				return nullptr;
 			}
 
-			// In its colour when that varies, as vanilla's greyscale masks have it: some carry an alpha too, a hard block round the
-			// mask (MaleHeadDirt_03), which read as the mask drew a sharp-edged patch. In its alpha only when its colour is flat, as a
-			// mask painted white and shaped by its alpha is
+			// Use the colour if it varies, like vanilla's greyscale masks. Some have an alpha that's just a hard block around the mask
+			// (MaleHeadDirt_03), which left a sharp-edged patch. Only use the alpha if the colour's flat
 			std::uint8_t lowRed = 255, highRed = 0, lowestAlpha = 255;
 			for (std::uint32_t y = 0; y < kTintSize; ++y) {
 				const auto* row = image->pixels + y * image->rowPitch;
@@ -97,7 +94,7 @@ namespace ModelRender
 			return &out;
 		}
 
-		// The layers laid in order over mid-grey, which FaceGen's tint leaves the face as it is, as the game's tint pass does
+		// Layers the tints in order over mid-grey, like the game does. Mid-grey leaves the face as it is
 		render::Ref<ID3D11ShaderResourceView> BuildFaceTint(ID3D11Device* a_device, const std::vector<Request::TintLayer>& a_layers)
 		{
 			std::vector<std::array<float, 3>> texels(static_cast<std::size_t>(kTintSize) * kTintSize, { 0.5f, 0.5f, 0.5f });
@@ -138,7 +135,7 @@ namespace ModelRender
 
 		// ---- the drawing -------------------------------------------------
 
-		// One set of targets a size, kept for the next picture that size, as portraits and cards each come in their own
+		// One set of targets per size, kept for the next picture that size
 		struct Target
 		{
 			render::Surface  surface;
@@ -147,11 +144,11 @@ namespace ModelRender
 			std::uint32_t    supersample;
 		};
 
-		// Never let go of, as the driver's threads are already gone when the game closes
+		// Never freed, as the driver's threads are already gone when the game closes
 		struct Gpu
 		{
 			std::expected<render::Renderer, std::string> renderer;
-			std::vector<Target>                          targets;  // the most recently used last
+			std::vector<Target>                          targets;  // most recently used last
 		};
 
 		Gpu& GetGpu(ID3D11Device* a_device)
@@ -192,7 +189,7 @@ namespace ModelRender
 			return &targets.back();
 		}
 
-		// Read back at once, which waits on the GPU. Fine for the odd picture
+		// Reading back right away waits on the GPU, which is fine for the odd picture
 		bool Draw(ID3D11Device* a_device, ID3D11DeviceContext* a_context, const render::Scene& a_scene, std::uint32_t a_pixels, std::uint32_t a_supersample, render::Image& a_out)
 		{
 			auto& gpu    = GetGpu(a_device);
@@ -215,8 +212,7 @@ namespace ModelRender
 				a_request.callback(a_request.pathUtf8.c_str(), a_success, a_request.userdata);
 		}
 
-		// Encoded off the render thread, as a .png takes a while, one after another on a thread of their own, so a menu's worth of
-		// portraits doesn't start a thread each. Never let go of, as it may still be writing when the game closes
+		// Encodes .pngs one at a time on its own thread, as they take a while. Never freed, as it may still be writing when the game closes
 		struct Writer
 		{
 			struct Job
@@ -232,7 +228,7 @@ namespace ModelRender
 
 			[[noreturn]] void Run()
 			{
-				// For WIC, which the .png is encoded by. Left started, as the thread runs till the game closes
+				// For WIC, which encodes the .pngs. Never uninitialised, as the thread runs until the game closes
 				(void)::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 				for (;;) {
 					Job job;
@@ -249,7 +245,7 @@ namespace ModelRender
 					std::error_code             ec;
 					const std::filesystem::path path{ request.path };
 					std::filesystem::create_directories(path.parent_path(), ec);
-					// Keep an existing portrait readable until its replacement has finished encoding.
+					// Keep an existing portrait readable until its replacement is ready
 					auto temporary = path;
 					temporary += std::format(L".{}.tmp", ::GetCurrentProcessId());
 					bool ok = SUCCEEDED(DirectX::SaveToWICFile(image, DirectX::WIC_FLAGS_NONE,
@@ -266,7 +262,7 @@ namespace ModelRender
 		void Write(Request a_request, std::vector<std::uint8_t> a_rgba)
 		{
 			static auto* writer = new Writer;
-			// Let go of here, as the game's objects aren't to be on the writer's thread
+			// Release these here, as the game's objects shouldn't be freed on the writer's thread
 			a_request.model.reset();
 			a_request.geometrySource.reset();
 			{
@@ -281,16 +277,16 @@ namespace ModelRender
 		std::mutex          g_lock;
 		std::deque<Request> g_pending;
 
-		// The thread FUCK draws on, which DrawMeshes is taken on alone, as it draws with the game's own context
+		// The thread FUCK draws on. DrawMeshes only works there, as it uses the game's own context
 		std::atomic<DWORD> g_renderThread{ 0 };
 
-		// Pictures drawn a frame, taken one at a time until this long has gone, as each waits on the GPU
+		// Draw pictures one at a time until this much of the frame's gone, as each waits on the GPU
 		constexpr auto kFrameBudget = std::chrono::milliseconds(4);
 
-		// How much of the key light hair and the like take off the face under them
+		// How much of the key light hair blocks on the face under it
 		constexpr float kPortraitShadow = 0.45f;
 
-		// The one being read off its model, which can take a few frames
+		// The one currently being read, which can take a few frames
 		struct Reading
 		{
 			Request                               request;
@@ -299,7 +295,7 @@ namespace ModelRender
 		};
 		std::optional<Reading> g_reading;
 
-		// The next one asked for, if there is one
+		// Starts on the next request, if there is one
 		bool StartReading()
 		{
 			Request request;
@@ -320,7 +316,7 @@ namespace ModelRender
 			return true;
 		}
 
-		// Said once a shape, as every portrait leaves out the same ones
+		// Only logs each shape once, as every portrait leaves out the same ones
 		void LeftOut(const std::string& a_shape, std::string_view a_reason, const Request& a_request)
 		{
 			static std::set<std::string> said;
@@ -353,7 +349,7 @@ namespace ModelRender
 			else if (a_request.geometrySource)
 				logger::warn("RenderModel: no compatible position source for {}, using the model's geometry", a_request.pathUtf8);
 
-			// The face's tint from the layers asked for, in place of the game's
+			// Use the requested tint layers instead of the game's
 			if (!a_request.faceTint.empty()) {
 				if (const auto tint = BuildFaceTint(a_device, a_request.faceTint)) {
 					for (auto& mesh : meshes) {
@@ -410,7 +406,7 @@ namespace ModelRender
 					continue;
 				progress = render::Progress::kFailed;
 			}
-			// Out of the way first, as a callback can ask for another
+			// Clear this first, as a callback can request another
 			auto reading = std::move(*g_reading);
 			g_reading.reset();
 			if (progress == render::Progress::kDone)
@@ -422,8 +418,7 @@ namespace ModelRender
 
 	namespace
 	{
-		// A MeshDraw's look back to as it comes, so nothing a shape read before it is left on it. What isn't its look kept: its size,
-		// its buffers, and normalTurn, which only the caller knows
+		// Resets a MeshDraw's look, so nothing's left from the last shape. Keeps its size, buffers, and normalTurn
 		void ResetLook(FUCK::MeshDraw& a_out)
 		{
 			FUCK::MeshDraw fresh;
@@ -456,7 +451,7 @@ namespace ModelRender
 		if (!look)
 			return false;
 
-		// The textures are the game's, valid while the model's loaded, so they're handed over without a reference
+		// These textures are the game's, so they're passed without a reference, and only valid while the model's loaded
 		ResetLook(a_out);
 		a_out.diffuse             = look->diffuse.Get();
 		a_out.normalMap           = look->normalMap.Get();
@@ -505,7 +500,7 @@ namespace ModelRender
 
 	bool DrawMeshes(const FUCK::MeshDrawRequest& a_request)
 	{
-		// With the game's own context, so off the thread FUCK draws on it would race the game's drawing
+		// This uses the game's own context, so on any other thread it'd race the game's drawing
 		if (const auto thread = g_renderThread.load(std::memory_order_relaxed); thread != 0 && thread != ::GetCurrentThreadId()) {
 			static std::once_flag said;
 			std::call_once(said, [] { logger::warn("DrawMeshes: called off the render thread, so refused"); });
@@ -517,7 +512,7 @@ namespace ModelRender
 		if (!device || !context || !a_request.meshes || a_request.meshCount == 0 || !a_request.rgba || a_request.pixels == 0 || a_request.pixels > 4096)
 			return false;
 
-		// Stepped through by the caller's own size, so a later MeshDraw's options don't throw an older caller's array out
+		// Step by the caller's struct size, in case it was built against a different version
 		const std::uint32_t stride = a_request.meshes[0].size;
 		if (!KnowsMeshDraw(stride)) {
 			static std::once_flag said;
@@ -584,7 +579,7 @@ namespace ModelRender
 		if (meshes.empty())
 			return false;
 
-		// The shadow is fitted to the meshes' bounds. All the same, so blended ones keep the order given
+		// Fit the shadow to the meshes' bounds. All get the same ones, so blended meshes stay in order
 		if (a_request.shadow > 0.0f && a_request.boundsMin[2] < a_request.boundsMax[2]) {
 			for (auto& mesh : meshes) {
 				std::ranges::copy(a_request.boundsMin, mesh.min.begin());

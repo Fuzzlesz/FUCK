@@ -28,8 +28,8 @@ namespace ImGui
 			return result;
 		}
 
-		// How tall a row with an icon is. It keeps to a button's height so it lines up with widgets beside it, a bigger icon spilling into
-		// the gap between rows. Only icons too big for that make the row taller
+		// Row height for an icon. Stays at a button's height to line up with widgets beside it, letting bigger icons spill into the gap
+		// between rows. Only really big ones make the row taller
 		float GetIconRowHeight(float a_iconH)
 		{
 			const float scale   = GetDynamicWidgetScale();
@@ -38,11 +38,11 @@ namespace ImGui
 			return std::max(buttonH, a_iconH - gap);
 		}
 
-		// Set around a hotkey drawn with HotkeyFlags::kRegularLabel, so its label's in the regular face
+		// Set while drawing a hotkey with HotkeyFlags::kRegularLabel
 		bool s_regularLabel = false;
 
-		// Lays out a label and a widget on one row. drawContent is given the whole row, so a widget can take clicks anywhere along it.
-		// labelLit keeps the label lit, as a hotkey with kAlwaysHighlight has it
+		// Lays out a label and widget on one row. drawContent gets the whole row, so a widget can take clicks anywhere along it.
+		// labelLit keeps the label lit, for kAlwaysHighlight
 		template <typename TDrawFunc>
 		void AlignedWidgetLayout(const char* label, bool alignFar, bool labelLeft, float contentWidth, TDrawFunc drawContent, float targetHeight = -1.0f, bool labelLit = false, bool regularLabel = false)
 		{
@@ -58,8 +58,7 @@ namespace ImGui
 			float fullAvailX = GetContentRegionAvail().x;
 			auto& style      = Styles::GetSingleton()->user;
 
-			// The split is measured from where the region starts rather than the cursor, so an indented row's widget lines up with those
-			// above it, the indent coming out of the gap after its label
+			// Measure the split from the start of the region, not the cursor, so indented rows still line up with the ones above
 			ImGuiWindow* window      = GetCurrentWindow();
 			float        regionStart = window->WorkRect.Min.x - window->Pos.x + window->Scroll.x;
 			float        regionWidth = (startX + fullAvailX) - regionStart;
@@ -67,7 +66,7 @@ namespace ImGui
 			float rightPaneStart = regionStart + (regionWidth * style.widgetSplit) + g.Style.ItemInnerSpacing.x;
 			float rightPaneEnd   = startX + fullAvailX;
 
-			// If you used SetNextItemWidth(-x), shrink the right pane bounds
+			// SetNextItemWidth(-x) shrinks the right pane
 			if (g.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasWidth) {
 				float reqW = g.NextItemData.Width;
 				if (reqW < 0.0f) {
@@ -86,22 +85,22 @@ namespace ImGui
 			ImFont* labelFont  = (s_regularLabel || regularLabel) ? GetFont() : GetLabelFont();
 			float   labelWidth = labelFont->CalcTextSizeA(GetFontSize(), FLT_MAX, 0.0f, labelView.data(), labelView.data() + labelView.size()).x;
 
-			// Calculate true dynamic centring, supporting widgets (like Icons) that are taller than a standard frame
+			// Centre the label, supporting widgets (like icons) that are taller than a standard frame
 			float actualTargetH = targetHeight > 0.0f ? targetHeight : GetFrameHeight();
 			float textH         = GetTextLineHeight();
 			float offY          = std::floor((actualTargetH - textH) * style.labelAlign.y);
 
-			// Positions in the row as screen coordinates, the cursor still being at the row's start
+			// Screen positions along the row
 			const ImVec2 rowScreen = GetCursorScreenPos();
 			auto         ScreenX   = [&](float a_x) { return std::floor(rowScreen.x + (a_x - startX)); };
 
 			// Tighter gap globally for near-aligned widgets to closely mimic vanilla grouping
 			float scale = GetDynamicWidgetScale();
 
-			// Give it a gap so it actually breathes,
+			// Give it a gap so it actually breathes
 			float nearSpacing = std::max(8.0f * scale, g.Style.ItemInnerSpacing.x);
 
-			// Near (Tightly Coupled) - Uses LabelAlign.X as a rigid spacer pushing the label away
+			// LabelAlign.X pushes the label away
 			float labelSpacer = style.labelAlign.x * 50.0f * scale;
 
 			float widgetX = startX;
@@ -109,7 +108,7 @@ namespace ImGui
 			float maxX    = startX;
 
 			if (alignFar) {
-				// Centre the widget inside the right-hand pane
+				// Centre the widget in the right pane
 				float rightPaneCenter = rightPaneStart + (rightPaneEnd - rightPaneStart) * 0.5f;
 				float splitPoint      = rightPaneCenter - (contentWidth * 0.5f);
 
@@ -122,7 +121,7 @@ namespace ImGui
 				}
 				maxX = rightPaneEnd;
 			} else {
-				// Pack the widget tightly against the label
+				// Pack the widget tightly against the label.
 				// Add trailing padding to the bounding box so adjacent SameLine() widgets don't blur together
 				float trailingPadding = 16.0f * scale;
 
@@ -137,8 +136,8 @@ namespace ImGui
 				}
 			}
 
-			// The label is drawn straight to the list, so ImGui's cursor and item bounds aren't disturbed (SameLine() and ItemSize() stay
-			// in step). It's lit, with a faint band behind the row, while the row is under the mouse or holds the focus
+			// Draw the label straight to the list, so it doesn't affect ImGui's cursor or item bounds. It's lit, with a faint band
+			// behind the row, while the row's hovered or focused
 			const ImRect row({ ScreenX(startX), rowScreen.y }, { ScreenX(maxX), rowScreen.y + actualTargetH });
 			const bool   rowLit = IsRowLit(row);
 			if (rowLit)
@@ -152,7 +151,7 @@ namespace ImGui
 			drawContent(row);
 			const ImGuiID contentId = g.LastItemData.ID;
 
-			// Explicitly register the furthest X bound so AutoResize windows don't clip
+			// Register the furthest X bound so AutoResize windows don't clip
 			SetCursorPosX(maxX);
 			SetCursorPosY(startY);
 			ItemSize(ImVec2(0.0f, actualTargetH));
@@ -160,15 +159,13 @@ namespace ImGui
 			PopID();
 			EndGroup();
 
-			// The group reports the widget inside as its item, so a tooltip's hover delay keeps one ID (the group's ID otherwise changes
-			// while the widget is held, restarting the delay, so the tooltip blinks on every click)
+			// Report the widget as the group's item, so tooltips keep the same ID. Otherwise they blink on every click
 			if (contentId != 0)
 				g.LastItemData.ID = contentId;
 		}
 	}
 
-	// The theme's nudge for button and tab labels, scaled like the rest of the widget.
-	// Whole pixels, so the text stays crisp
+	// The theme's offset for button and tab labels, in whole pixels so the text stays crisp
 	static ImVec2 GetButtonTextOffset()
 	{
 		const ImVec2& offset = Styles::GetSingleton()->user.buttonTextOffset;
@@ -201,7 +198,7 @@ namespace ImGui
 			ImGuiID id = window->GetID(idStr.c_str());
 			ImVec2  p  = window->DC.CursorPos;
 
-			// Laid out at the icon's size, and clicked anywhere along the row, label included
+			// Laid out at the icon's size, but clickable along the whole row
 			ImRect bb(p, p + ImVec2(iconW, actualLayoutH));
 			ItemSize(bb);
 			if (!ItemAdd(a_row, id))
@@ -214,7 +211,7 @@ namespace ImGui
 				selected  = true;
 			}
 
-			// Always at full brightness, ticked or not, as the label is what lights up
+			// Always full brightness, as it's the label that lights up
 			ImVec4 tint = GetHighlightTint(*a_toggle, true, false);
 			void*  tex  = *a_toggle ? iconFilled->srView.Get() : icon->srView.Get();
 
@@ -229,9 +226,8 @@ namespace ImGui
 		return selected;
 	}
 
-	// Rows of CheckBox()'s boxes under a header naming their columns, the rows indented under it. The last column sits where a lone
-	// far-aligned box does, so it lines up with those above and below, and the rest step left of it. Each box is clicked on its own, its
-	// row lit as a CheckBox()'s is
+	// Rows of checkboxes under named columns. The last column sits where a lone far-aligned checkbox would, so it lines up with
+	// those, and the rest go to its left. Each box is clicked on its own, and its whole row lights up
 	bool CheckboxGrid(const char* id, const char* title, const char* const* columns, int columnCount, const char* const* rows, int rowCount, bool* a_values, const char* const* a_tooltips)
 	{
 		ImGuiWindow* window = GetCurrentWindow();
@@ -243,7 +239,7 @@ namespace ImGui
 		auto          icon       = MANAGER(IconFont)->GetCheckbox();
 		auto          iconFilled = MANAGER(IconFont)->GetCheckboxFilled();
 
-		// sized as CheckBox() sizes its box and row
+		// Same sizing as CheckBox()
 		float scale         = GetDynamicWidgetScale();
 		float userIconScale = FUCKMan::GetSingleton()->IsIgnoringUserScale() ? 1.0f : style.iconScale;
 		float iconH         = std::round(36.0f * scale * userIconScale);
@@ -253,13 +249,13 @@ namespace ImGui
 
 		ImFont* labelFont = GetLabelFont();
 
-		// each column as wide as the widest of the box and the names, with a gap
+		// All columns are as wide as the widest name or box, plus a gap
 		float columnW = iconW;
 		for (int c = 0; c < columnCount; ++c)
 			columnW = std::max(columnW, columns[c] ? CalcTextSize(columns[c], nullptr, true).x : 0.0f);
 		columnW += 24.0f * scale;
 
-		// the right pane split as AlignedWidgetLayout splits it, from where the region starts, the last column centred in it
+		// Split like AlignedWidgetLayout, with the last column centred in the right pane
 		const float startX      = GetCursorPosX();
 		const float fullAvailX  = GetContentRegionAvail().x;
 		const float regionStart = window->WorkRect.Min.x - window->Pos.x + window->Scroll.x;
@@ -273,15 +269,15 @@ namespace ImGui
 
 		PushID(id);
 
-		// the header, a row's height, with a faint band behind the title over the rows' labels and each column's name over its boxes, in
-		// the regular face as a tree node's label is. the band starts short of the row, so the title lines up with the labels around it
-		constexpr float HEADER_ALPHA = 0.06f;  // of the text colour, as a lit row's band at its middle
+		// The header: the title over the row labels, and each column's name over its boxes. The faint band behind the title starts a
+		// little early, so the title lines up with the labels
+		constexpr float HEADER_ALPHA = 0.06f;  // of the text colour, same as a lit row's
 		AddRowSpacing();
 		const ImVec2 head = window->DC.CursorPos;
 		ItemSize(ImVec2(fullAvailX, rowH));
 		const ImRect band({ head.x - g.Style.CellPadding.x, head.y }, { head.x + fullAvailX, head.y + rowH });
 		window->DrawList->AddRectFilled(band.Min, band.Max, GetColorU32(ImGuiCol_Text, HEADER_ALPHA), GetFrameRounding());
-		// centred by its capitals, as icons on text are, rather than on the line, whose room for descenders below it would lift the text
+		// Centred by its capitals, like icons are. The line's own middle sits lower because of descenders
 		const float capAbove = MANAGER(IconFont)->GetCapMiddle(GetFont()) * GetFontSize();
 		const float headY    = std::floor(head.y + rowH * 0.5f - (GetFontBaked()->Ascent - capAbove));
 		const ImU32 headCol = GetColorU32(ImGuiCol_Text);
@@ -323,7 +319,7 @@ namespace ImGui
 					PlayAudio(Audio::kFocus);
 				}
 
-				// at full brightness, ticked or not, as CheckBox() draws it
+				// Always full brightness, like CheckBox()
 				const ImVec4 tint = GetHighlightTint(value, true, false);
 				void*        tex  = value ? iconFilled->srView.Get() : icon->srView.Get();
 				const ImVec2 drawPos(std::floor(middle - iconW * 0.5f), std::floor(row.Min.y + (rowH - iconH) * 0.5f));
@@ -361,7 +357,7 @@ namespace ImGui
 			const ImGuiID id = window->GetID(idStr.c_str());
 			ImVec2        p  = window->DC.CursorPos;
 
-			// Laid out at the toggle's size, and clicked anywhere along the row, label included
+			// Laid out at the toggle's size, but clickable along the whole row
 			ImRect bb(p, p + ImVec2(visualW, actualLayoutH));
 			ItemSize(bb);
 			if (!ItemAdd(a_row, id))
@@ -374,7 +370,6 @@ namespace ImGui
 				MarkItemEdited(id);
 			}
 
-			// Handle smooth animation state
 			float* t_anim     = window->DC.StateStorage->GetFloatRef(id, *v ? 1.0f : 0.0f);
 			float  target     = *v ? 1.0f : 0.0f;
 			float  anim_speed = 12.0f;
@@ -398,7 +393,7 @@ namespace ImGui
 			ImU32 col_knob_fill = GetUserStyleColorU32(USER_STYLE::kToggleKnob);
 			ImU32 col_knob_ring = *v ? GetColorU32(ImGuiCol_Text) : (showFrame ? GetUserStyleColorU32(USER_STYLE::kWidgetToggleActive) : GetUserStyleColorU32(USER_STYLE::kWidgetBorder));
 
-			// Visual bounds for the toggle graphic, pushed down by offY
+			// Visual bounds for the toggle, pushed down by offY
 			ImRect visBB(std::floor(p.x), std::floor(p.y + offY), std::floor(p.x + visualW), std::floor(p.y + offY + visualH));
 
 			if (showFrame) {
@@ -452,7 +447,6 @@ namespace ImGui
 		float halfB = tBlack * 0.5f;
 		float halfC = tColor * 0.5f;
 
-		// Floor Bounding Box
 		ImVec2 min = { std::floor(bb.Min.x), std::floor(bb.Min.y) };
 		ImVec2 max = { std::floor(bb.Max.x), std::floor(bb.Max.y) };
 
@@ -483,7 +477,7 @@ namespace ImGui
 
 		// Outer Black stroke (No bottom line)
 		drawList->PathClear();
-		buildPath(drawList, -halfB, rOuter, max.y + halfB);  // Extend down past max.y slightly so it connects to separator cleanly
+		buildPath(drawList, -halfB, rOuter, max.y + halfB);  // Extend down past max.y slightly so it connects to the separator cleanly
 		drawList->PathStroke(IM_COL32(0, 0, 0, 255), 0, tBlack);
 
 		// Inner Colour stroke (No bottom line)
@@ -494,12 +488,11 @@ namespace ImGui
 
 	bool BeginTabBarEx(const char* str_id, ImGuiTabBarFlags flags)
 	{
-		// A row's gap above it, as the other widgets leave
 		AddRowSpacing();
 		ImGuiWindow* window = GetCurrentWindow();
 
-		// BeginTabItemEx() draws tabs as tall as an OutlineButton, centred on ImGui's shorter tab row, so they
-		// reach up above the bar. Make room for that, unless the bar is the first thing in the window
+		// Tabs are as tall as an OutlineButton and centred on ImGui's shorter row, so they stick up above the bar. Make room for that,
+		// unless the bar's the first thing in the window
 		if (!window->SkipItems && window->DC.CursorPos.y > window->DC.CursorStartPos.y) {
 			const float padY     = 7.0f * GetDynamicWidgetScale();
 			float       overflow = std::max(0.0f, (GetFontSize() + padY * 2.0f - GetFrameHeight()) * 0.5f);
@@ -517,7 +510,7 @@ namespace ImGui
 		return BeginTabBar(str_id, flags | ImGuiTabBarFlags_NoTabListScrollingButtons);
 	}
 
-	// The bar takes its width from the work rect as it begins, so narrowing that for the call alone leaves the room
+	// The bar takes its width from the work rect, so narrow that for the call to leave room
 	bool BeginTabBarWithTrailing(const char* str_id, float a_trailingWidth, ImGuiTabBarFlags flags)
 	{
 		ImGuiWindow* window = GetCurrentWindow();
@@ -544,7 +537,7 @@ namespace ImGui
 		PushStyleColor(ImGuiCol_TabUnfocused, ImVec4(0, 0, 0, 0));
 		PushStyleColor(ImGuiCol_TabUnfocusedActive, ImVec4(0, 0, 0, 0));
 
-		// Hide the native text rendering by passing a transparent colour
+		// Hide ImGui's own text
 		PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0));
 
 		// Widen the X padding to match OutlineButtons, but LEAVE Y ALONE so we don't break the layout engine
@@ -562,8 +555,7 @@ namespace ImGui
 		// Switch to background channel for custom border
 		window->DrawList->ChannelsSetCurrent(0);
 
-		// Kept within the bar across, as ImGui clips its own tabs, so one scrolled off an end can't spill onto the frame or
-		// under what's drawn beside a trailing bar
+		// Clip to the bar, so tabs that have scrolled off the end don't draw over the frame or anything beside it
 		const ImVec4 clip = window->DrawList->_CmdHeader.ClipRect;
 		ImVec2       clipMin(clip.x, clip.y), clipMax(clip.z, clip.w);
 		if (const ImGuiTabBar* bar = GImGui->CurrentTabBar) {
@@ -575,24 +567,22 @@ namespace ImGui
 		ImVec2 min = GetItemRectMin();
 		ImVec2 max = GetItemRectMax();
 
-		// Mathematically match OutlineButton's visual geometry. Measured without any ## id, as it's drawn
+		// Match OutlineButton's size. Measured without the ## ID
 		ImVec2 textSize = CalcTextSize(label, nullptr, true);
 		float  padY     = 7.0f * scale;
 		float  visualH  = textSize.y + (padY * 2.0f);
 		float  logicalH = GetFrameHeight();
 		float  offY     = (logicalH - visualH) * 0.5f;
 
-		// This ideal bounding box is identical to OutlineButton in size and vertical position
 		ImRect idealBb = { min.x, min.y + offY, max.x, min.y + offY + visualH };
 
-		// Chop the bottom of the drawn rect at max.y so it rests flush on the separator line
-		// Use std::floor to prevent subpixel geometry artefacts
+		// Cut the bottom off at max.y so it rests flush on the separator line. Floored to prevent subpixel artefacts
 		ImRect drawBb = { std::floor(idealBb.Min.x), std::floor(idealBb.Min.y), std::floor(idealBb.Max.x), std::floor(max.y) };
 
-		// Tabs share button rounding, so they curve the same
+		// Same rounding as buttons
 		float rounding = KeepInnerCurve(GetUserStyleVar(USER_STYLE::kButtonRounding));
 
-		// Clamp rounding to prevent geometry artifacting at extreme scale
+		// Clamp rounding to prevent artefacts at extreme scales
 		rounding = std::min(rounding, drawBb.GetWidth() * 0.5f);
 		rounding = std::min(rounding, drawBb.GetHeight());
 
@@ -630,7 +620,7 @@ namespace ImGui
 
 		DrawTabBorder(window->DrawList, drawBb, active || IsItemHovered(), rounding);
 
-		// Switch to foreground channel to render our custom centred text
+		// Switch to foreground channel for our own text
 		window->DrawList->ChannelsSetCurrent(1);
 
 		ImU32 textColor;
@@ -644,7 +634,7 @@ namespace ImGui
 
 		PushStyleColor(ImGuiCol_Text, textColor);
 
-		// Centred inside the un-chopped box, locking it to the OutlineButton baseline, then nudged by the theme
+		// Centred in the uncut box to match OutlineButton's baseline, plus the theme's offset
 		ImVec2 textOff = GetButtonTextOffset();
 		RenderTextClipped(idealBb.Min + textOff, idealBb.Max + textOff, label, NULL, &textSize, { 0.5f, 0.5f });
 
@@ -652,7 +642,6 @@ namespace ImGui
 
 		window->DrawList->PopClipRect();
 
-		// Merge channels back to normal
 		window->DrawList->ChannelsMerge();
 
 		if (active) {
@@ -675,19 +664,19 @@ namespace ImGui
 		float scale    = GetDynamicWidgetScale();
 		float rounding = KeepInnerCurve(GetUserStyleVar(USER_STYLE::kButtonRounding));
 
-		// Measure only the visible part, RenderTextClipped below hides "##id" as well
+		// Measure without the ## ID, as it isn't drawn
 		ImVec2 textSize = CalcTextSize(label, nullptr, true);
 
-		// Tight Vertical padding so it hugs the text
+		// Tight vertical padding so it hugs the text
 		float padY = 7.0f * scale;
 		float padX = 8.0f * scale;
 
-		// Sized for the wider of its label and minTextWidth, so a button flipping between labels keeps one width
+		// Fits the wider of the label and minTextWidth, so a button that switches labels doesn't change width
 		const float textW   = std::max(textSize.x, minTextWidth);
 		float       visualH = textSize.y + (padY * 2.0f);
 		float       width   = textW + (padX * 2.0f);
 
-		// An icon alone, from either icon set's private-use codes, makes a square button
+		// A lone icon makes a square button
 		const char*  shownEnd = FindRenderedTextEnd(label);
 		unsigned int icon     = 0;
 		const char*  afterOne = label + ImTextCharFromUtf8(&icon, label, shownEnd);
@@ -695,7 +684,7 @@ namespace ImGui
 		if (iconOnly)
 			width = std::max(visualH, textW + padY * 2.0f);
 
-		// Force the layout slot to encompass the true visual height
+		// Make sure the layout covers the full visual height
 		float  actualLayoutH = std::max(GetFrameHeight(), visualH);
 		ImVec2 logical_sz    = ImVec2(width, actualLayoutH);
 
@@ -706,19 +695,18 @@ namespace ImGui
 		if (!ItemAdd(bb, window->GetID(label)))
 			return false;
 
-		// Shift visual rect vertically to centre it cleanly and strictly align to pixel boundaries
+		// Centre it vertically, on whole pixels
 		float  offY = (logical_sz.y - visualH) * 0.5f;
 		ImRect bbVisual(std::floor(pos.x), std::floor(pos.y + offY), std::floor(pos.x + width), std::floor(pos.y + offY + visualH));
 
 		bool h, held;
 		bool p = ButtonBehavior(bb, window->GetID(label), &h, &held);
 
-		// Background stays solid; hover feedback is handled by the Border, which a selected button keeps lit
+		// Background stays solid. Hover and selection show on the border
 		AddThemedRectFilled(window->DrawList, bbVisual, GetColorU32(ImGuiCol_Button), rounding);
 		DrawWidgetBorder(window->DrawList, bbVisual, h || held || selected, rounding);
 
-		// Centred, then nudged by the theme. An icon alone is centred by its own drawing, as icons sit on the middle of the text's
-		// capitals, which is above the middle of the line the text is centred by
+		// Centred, plus the theme's offset. Icons are centred separately, on the middle of the capitals
 		ImVec2             textOff = GetButtonTextOffset();
 		const ImFontGlyph* glyph   = iconOnly ? GetFontBaked()->FindGlyph(static_cast<ImWchar>(icon)) : nullptr;
 		if (glyph && glyph->Visible) {
@@ -745,14 +733,14 @@ namespace ImGui
 		float scale    = GetDynamicWidgetScale();
 		float rounding = KeepInnerCurve(GetUserStyleVar(USER_STYLE::kButtonRounding));
 
-		// The tree node's row: the text with 3px above and below
+		// As tall as a tree node's row: the text plus 3px above and below
 		ImVec2 textSize = CalcTextSize(label, nullptr, true);
 		float  padY     = 3.0f * scale;
 		float  padX     = 8.0f * scale;
 		float  height   = GetTextLineHeight() + padY * 2.0f;
 		float  width    = textSize.x + padX * 2.0f;
 
-		// An icon alone makes a square button, the icon shrunk to sit inside the border
+		// A lone icon makes a square button, shrunk to fit inside the border
 		constexpr float ICON_SHARE = 0.6f;  // of the button's height
 		const char*     shownEnd   = FindRenderedTextEnd(label);
 		unsigned int    icon       = 0;
@@ -795,7 +783,7 @@ namespace ImGui
 		bool        clicked = false;
 		std::string idStr   = std::format("##BTN_{}", label);
 
-		// Calculate actual layout height, supporting oversized icons
+		// Supports oversized icons
 		float layoutH       = std::max(GetFrameHeight(), GetFontSize() + 14.0f * GetDynamicWidgetScale());
 		float actualLayoutH = std::max(layoutH, size.y);
 		float offY          = std::floor((actualLayoutH - size.y) * 0.5f);
@@ -807,7 +795,7 @@ namespace ImGui
 			ImGuiID id = window->GetID(idStr.c_str());
 			ImVec2  p  = window->DC.CursorPos;
 
-			// Laid out at the icon's size, and clicked anywhere along the row, label included
+			// Laid out at the icon's size, but clickable along the whole row
 			ImRect bb(p, p + ImVec2(size.x, actualLayoutH));
 			ItemSize(bb);
 			if (!ItemAdd(a_row, id))
@@ -818,7 +806,7 @@ namespace ImGui
 			if (pressed)
 				clicked = true;
 
-			// Always at full brightness, as the label is what lights up
+			// Always full brightness, as it's the label that lights up
 			ImVec4 tint = GetHighlightTint(true, true, false);
 
 			ImVec2 drawPos(std::floor(p.x), std::floor(p.y + offY));
@@ -861,7 +849,7 @@ namespace ImGui
 			ImVec2                       size;
 		};
 
-		// Build render sequence (Rendered Right-to-Left)
+		// Built right to left
 		std::vector<RenderItem> items;
 		items.reserve(5);
 
@@ -898,7 +886,6 @@ namespace ImGui
 			AddIcon(m1Icon);
 		}
 
-		// Compute total dimensions
 		float anchorWidth = items.empty() ? 0.0f : items[0].size.x;
 		float totalWidth  = 0.0f;
 		float maxItemH    = 0.0f;
@@ -911,9 +898,9 @@ namespace ImGui
 		if (!items.empty())
 			totalWidth -= spacing;
 
-		// Determine the reported width for the layout engine:
-		// - Right-aligned: Report only the anchor width (modifiers spill to the left).
-		// - Left-aligned: Report the total block width so the adjacent label positions correctly.
+		// The width to report for layout.
+		// - Right-aligned: just the anchor (modifiers spill to the left).
+		// - Left-aligned: the whole block, so the label beside it is placed correctly.
 		float contentWidth = alignFar ? anchorWidth : totalWidth;
 
 		float actualLayoutH = GetIconRowHeight(maxItemH);
@@ -925,11 +912,11 @@ namespace ImGui
 			ImGuiID id = window->GetID(baseId.c_str());
 			ImVec2  p  = window->DC.CursorPos;
 
-			// If alignFar is true, the keys stretch backwards to take in the modifiers
+			// Right-aligned modifiers extend to the left
 			float  leftEdge = alignFar ? p.x - (totalWidth - anchorWidth) : p.x;
 			ImRect bb(ImVec2(leftEdge, p.y), ImVec2(leftEdge + totalWidth, p.y + actualLayoutH));
 
-			// Clicked anywhere along the row, label included, so clicking the label starts rebinding as MCM Helper's hotkeys do
+			// Clickable along the whole row, so clicking the label rebinds like MCM Helper's hotkeys do
 			ImRect hit = a_row;
 			hit.Add(bb);
 			ItemSize(bb);
@@ -941,15 +928,13 @@ namespace ImGui
 			if (pressed)
 				clicked = true;
 
-			// Determine the starting X coordinate:
-			// For right-aligned layouts, the anchor key starts at p.x.
-			// For left-aligned layouts, the entire block begins at p.x.
+			// The anchor key starts at p.x when right-aligned, or the whole block does when left-aligned
 			float currentX = alignFar ? p.x : p.x + (totalWidth - anchorWidth);
 
 			for (size_t i = 0; i < items.size(); ++i) {
 				const auto& item = items[i];
 
-				// Shift the cursor leftwards for modifier keys while keeping the primary key anchored
+				// Move left for each modifier, keeping the primary key anchored
 				if (i > 0) {
 					currentX -= (item.size.x + spacing);
 				}
@@ -964,7 +949,6 @@ namespace ImGui
 					flashCol.w      = 0.4f + (0.6f * (float)fabs(sin(GetTime() * 5.0f)));
 					ImVec4 tint     = flashing ? flashCol : GetHighlightTint(true, true, false);
 
-					// Draw graphic natively
 					window->DrawList->AddImage((ImTextureID)item.icon->srView.Get(), drawPos, drawPos + item.size, ImVec2(0, 0), ImVec2(1, 1), ColorConvertFloat4ToU32(tint));
 				} else {
 					// Draw text manually to prevent ImGui from advancing the cursor and breaking the inline layout
@@ -972,7 +956,6 @@ namespace ImGui
 				}
 			}
 
-			// Restore the cursor position to sit exactly at the edge of the required content width
 			SetCursorPosX(p.x + contentWidth);
 			SetCursorPosY(p.y);
 		};
@@ -986,7 +969,7 @@ namespace ImGui
 
 	bool DrawManagedHotkey(const char* label, FUCK::ManagedHotkey& h, FUCK::HotkeyFlags flags, float iconScale, float labelScale)
 	{
-		// The current font at a fraction of its size, as fonts scale freely, so a label's size follows labelScale evenly from 1 down
+		// Scale the current font, as fonts can be any size
 		bool popFont = false;
 		if (labelScale != 1.0f) {
 			PushFont(nullptr, GetFontSize() * labelScale);
@@ -1020,7 +1003,7 @@ namespace ImGui
 			finalLabel   = dynamicLabel.c_str();
 		}
 
-		// Disable interactions completely if another hotkey is currently binding
+		// Disable everything else while another hotkey is binding
 		bool disabled = inputMgr->IsBinding() && !h.isBinding;
 		if (disabled)
 			BeginDisabled();
@@ -1062,7 +1045,7 @@ namespace ImGui
 
 	namespace
 	{
-		// A card's name shrinks with the card, so a small one still shows more than a few letters before the cut
+		// Names shrink with the card, so small ones still show more than a few letters
 		float CardNameScale(float a_side)
 		{
 			const float font = GetFontSize();
@@ -1073,7 +1056,7 @@ namespace ImGui
 
 		float CardNameHeight(float a_side) { return GetFontSize() * CardNameScale(a_side) * 1.4f; }
 
-		// Text with a dark ring, so it reads on any picture
+		// Text with a dark outline, so it's readable on any picture
 		void AddRingedText(ImDrawList* a_drawList, float a_size, const ImVec2& a_pos, ImU32 a_col, const char* a_text)
 		{
 			const float ring = std::max(1.0f, a_size * 0.045f);
@@ -1104,11 +1087,11 @@ namespace ImGui
 		const ImVec2 max(min.x + a_desc.side, min.y + height);
 		const ImRect picture(min, ImVec2(max.x, min.y + pictureH));
 
-		// Half the gap to the next card counts as this one's, so a tooltip doesn't close and reopen between them
+		// Extend each card halfway into the gap, so tooltips don't flicker between them
 		const ImVec2 padding         = GetStyle().TouchExtraPadding;
 		GetStyle().TouchExtraPadding = GetStyle().ItemSpacing * 0.5f;
 
-		// Reachable by the keys and the pad, which an invisible button isn't unless asked
+		// Lets keyboard and gamepad reach it, which invisible buttons don't by default
 		a_out.clicked                = InvisibleButton(a_desc.id, ImVec2(a_desc.side, height), ImGuiButtonFlags_EnableNav);
 		GetStyle().TouchExtraPadding = padding;
 
@@ -1117,8 +1100,8 @@ namespace ImGui
 		a_out.pictureMin = picture.Min;
 		a_out.pictureMax = picture.Max;
 
-		// Its picture shown large over the card's tooltip, when the caller sets one
-		// Focused only with the nav cursor showing, as a clicked card keeps focus while the mouse moves on to another tooltip
+		// Shows the picture large over the card's tooltip, if there is one. Only counts focus while the nav cursor's visible, as a
+		// clicked card stays focused after the mouse moves on
 		if ((a_out.hovered || (focus && GImGui->NavCursorVisible)) && a_tex && a_desc.tooltipPicture > 0.0f)
 			SetTooltipPicture(a_tex, ImVec2(a_desc.tooltipPicture, a_desc.tooltipPicture * std::max(0.01f, a_desc.aspect)));
 
@@ -1128,7 +1111,7 @@ namespace ImGui
 
 		AddThemedRectFilled(drawList, ImRect(min, max), GetColorU32(ImGuiCol_FrameBg), rounding);
 
-		// The picture, else what's happening to it
+		// The picture, or its state if there isn't one
 		const ImU32  faint  = GetColorU32(ImGuiCol_TextDisabled);
 		const ImVec2 centre = picture.GetCenter();
 		const float  mark   = std::min(a_desc.side, pictureH) * 0.3f;
@@ -1150,9 +1133,9 @@ namespace ImGui
 			drawList->AddText(GetFont(), size, ImVec2(centre.x - gsz.x * 0.5f, centre.y - gsz.y * 0.5f), faint, a_desc.glyph);
 		}
 
-		// The star, hit-tested by hand as it sits on the card's own item
+		// Hit-tested by hand, as the star's on top of the card's own item
 		if (a_desc.showStar) {
-			const float  size = GetFontSize() * CardNameScale(a_desc.side);  // shrinks with the card, as its name does
+			const float  size = GetFontSize() * CardNameScale(a_desc.side);  // shrinks with the card, like its name
 			const float  pad  = std::max(2.0f, a_desc.side * 0.04f);
 			const ImVec2 sMin(picture.Min.x + pad, picture.Min.y + pad);
 			const ImRect star(sMin, ImVec2(sMin.x + size, sMin.y + size));
@@ -1188,7 +1171,7 @@ namespace ImGui
 			drawList->AddText(GetFont(), size, ImVec2(min.x + std::max(0.0f, (a_desc.side - tsz.x) * 0.5f), picture.Max.y + (max.y - picture.Max.y - tsz.y) * 0.5f), col, label.c_str());
 		}
 
-		// Every card faintly edged, as its name band is close to the window's colour. The picked one edged as the lit tab is
+		// Give every card a faint edge, as its name band is close to the window's colour. The selected one matches the lit tab
 		ImVec4 border = GetStyleColorVec4(ImGuiCol_Border);
 		border.w *= 0.45f;
 		AddThemedRect(drawList, ImRect(min, max), GetColorU32(border), rounding, line);
@@ -1202,15 +1185,14 @@ namespace ImGui
 
 	bool SelectableStyled(const char* label, bool selected, int flags, const ImVec2& size)
 	{
-		// A label wider than its row is cut short with "...", as clipped text reads as broken
+		// Cut labels that don't fit with "...", as clipped text looks broken
 		const char* shownEnd = FindRenderedTextEnd(label);
 		const float avail    = GetContentRegionAvail().x;
 		const float rowW     = size.x > 0.0f ? size.x : avail + std::min(size.x, 0.0f);
 
 		bool pressed = false;
 		if (rowW > 0.0f && CalcTextSize(label, shownEnd).x > rowW) {
-			// "###" keeps the ID off the shown text, so the row stays the same item as it's cut. A label's own "###" ID
-			// hashes the same either way
+			// "###" keeps the ID separate from the text, so it's the same item however it's cut. Works with a label's own "###" ID too
 			const char* ownId  = std::strstr(label, "###");
 			std::string fitted = FitTextToWidth(label, shownEnd, rowW);
 			fitted += "###";
@@ -1232,7 +1214,7 @@ namespace ImGui
 		star.size  = a_size;
 		star.width = font->CalcTextSizeA(a_size, FLT_MAX, 0.0f, ICON_FA_STAR).x;
 
-		// Centred on the glyph's own ink, as an icon sits on the middle of the capitals rather than of the line
+		// Centred on the glyph itself, as icons sit on the middle of the capitals, not the line
 		unsigned int starChar = 0;
 		ImTextCharFromUtf8(&starChar, ICON_FA_STAR, nullptr);
 		PushFont(font, a_size);
@@ -1260,8 +1242,7 @@ namespace ImGui
 		if (window->SkipItems)
 			return false;
 
-		// The star a little under the text, as the sidebar's are, with room kept for it whether it shows or not, so a name doesn't
-		// change length as the row's hovered
+		// Slightly smaller than the text, like the sidebar's stars. Always leaves room for it, so names don't change length on hover
 		const float scale    = GetDynamicWidgetScale();
 		const float starSize = GetFontSize() * 0.85f;
 		const float starW    = GetFont()->CalcTextSizeA(starSize, FLT_MAX, 0.0f, ICON_FA_STAR).x;
@@ -1269,7 +1250,7 @@ namespace ImGui
 		const float rowW     = size.x > 0.0f ? size.x : GetContentRegionAvail().x + std::min(size.x, 0.0f);
 		const float textW    = std::max(0.0f, rowW - starW - inset * 2.0f);
 
-		// "###" keeps the ID off the shown text, so the row stays the same item as it's cut, as SelectableStyled has it
+		// "###" keeps the ID separate from the text, as in SelectableStyled
 		const char* shownEnd = FindRenderedTextEnd(label);
 		bool        pressed  = false;
 		if (CalcTextSize(label, shownEnd).x > textW) {
@@ -1285,7 +1266,7 @@ namespace ImGui
 		const bool hovered = IsItemHovered();
 		const bool focused = IsItemFocused();
 
-		// Hit-tested by hand, as the star sits on the row's own item
+		// Hit-tested by hand, as the star's on top of the row's own item
 		FavouriteStar star = PlaceFavouriteStar(ImRect(GetItemRectMin(), GetItemRectMax()), starSize, inset, inset * 0.5f);
 		star.hovered       = star.hovered && hovered;
 		const bool toggled = (pressed && star.hovered) || ((hovered || focused) && IsKeyPressed(ImGuiKey_GamepadFaceUp, false));

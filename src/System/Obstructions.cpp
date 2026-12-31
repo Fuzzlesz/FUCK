@@ -1,37 +1,37 @@
 #include "System/Obstructions.h"
 
-// The hiding and the reference walk follow Menu Studio's declutter, thank you to its author
+// Hiding and finding references are based on Menu Studio's declutter, thank you to its author
 namespace
 {
-	// How often, and how things come back
-	constexpr float CHECK_INTERVAL =  0.1f;   // seconds between checks, as the camera moves
-	constexpr float HOLD_MARGIN    = 20.0f;   // something hidden stays hidden until it's this much further out of the way than it took to hide it
-	constexpr float LINGER         =  0.25f;  // and then for this many seconds, so it doesn't flicker as the camera moves
-	constexpr float SETTLE         =  2.0f;   // seconds after the camera or the one shown last moved that hidden things can still come back
-	constexpr int   OPENING_CHECKS =  6;      // updates checked one after another as a showing begins, while its framing settles
+	// Timing
+	constexpr float CHECK_INTERVAL =  0.1f;   // seconds between checks
+	constexpr float HOLD_MARGIN    = 20.0f;   // how much further out of the way something has to be to come back, so it doesn't flicker
+	constexpr float LINGER         =  0.25f;  // seconds it has to be out of the way first
+	constexpr float SETTLE         =  2.0f;   // seconds after the camera or subject last moved that things can still come back
+	constexpr int   OPENING_CHECKS =  6;      // checks on consecutive updates when a session starts, while the framing settles
 
 	// The sight lines, from the camera to points across the body
-	constexpr float CORRIDOR       =  25.0f;   // how far round a sight line something counts as in the way
-	constexpr float STOP_GAP       =  40.0f;   // sight lines stop this far in front of the body, so what stands beside it or touches it stays
-	constexpr float BODY_WIDTH     =  50.0f;   // sight lines also go this far either side of the body, across the view, so they widen like a cone
-	constexpr float FRONT_GAP      =  60.0f;   // how far nearer than the body something small must be to count as in front of it
-	constexpr float AT_BODY        =  30.0f;   // something this near the body's head, chest, pelvis, knees or hands, and no nearer the camera than it, is what they're at (the chest they kneel at, the bed beside them), and stays
-	constexpr float REACH_PAD      = 128.0f;   // searched this far past the camera's distance from the body
+	constexpr float CORRIDOR       =  25.0f;   // how close to a sight line counts as in the way
+	constexpr float STOP_GAP       =  40.0f;   // how far in front of the body sight lines stop, so things beside or touching it stay
+	constexpr float BODY_WIDTH     =  50.0f;   // how far sight lines spread to either side of the body
+	constexpr float FRONT_GAP      =  60.0f;   // how much nearer than the body small things must be to count as in front
+	constexpr float AT_BODY        =  30.0f;   // anything this close to the head, chest, pelvis, knees, or hands, and not in front of them, is something they're using (a chest, a bed), so it stays
+	constexpr float REACH_PAD      = 128.0f;   // how far to search past the body
 
 	// Sizes, by the largest extent in the world
-	constexpr float FLOOR_ROOM     =  15.0f;   // anything whose top is no higher than this above the feet is floor, and stays
-	constexpr float CLUTTER        =  40.0f;   // smaller than this, something is clutter: it goes with what it sits on, but takes nothing with it
-	constexpr float LARGEST        = 250.0f;   // bigger than this, its box reaches well past it, so it's hidden only when a sight line hits its collision
-	constexpr float GROUP_LARGEST  = 600.0f;   // pieces stop joining a group once it would grow bigger than this, so a run of walls can't go
-	constexpr float TOUCH          =   4.0f;   // how near two boxes must come to count as touching
-	constexpr float EFFECT_RADIUS  =  16.0f;   // an effect with no size of its own (a candle's flame) is taken as a sphere this big
+	constexpr float FLOOR_ROOM     =  15.0f;   // anything that doesn't reach higher than this above the feet is floor, and stays
+	constexpr float CLUTTER        =  40.0f;   // anything smaller is clutter: it goes with what it's on, but takes nothing with it
+	constexpr float LARGEST        = 250.0f;   // boxes any bigger aren't accurate, so sight lines have to hit their collision instead
+	constexpr float GROUP_LARGEST  = 600.0f;   // the biggest a group can get, so a whole run of walls doesn't disappear
+	constexpr float TOUCH          =   4.0f;   // how close two boxes must be to count as touching
+	constexpr float EFFECT_RADIUS  =  16.0f;   // effects without a size (e.g. a candle's flame) count as a sphere this big
 
-	// The sight lines cast against collision, for what's bigger than LARGEST
-	constexpr       RE::COL_LAYER RAY_LAYER = RE::COL_LAYER::kLOS;  // the building's walls, posts and beams, and the rest of what blocks sight
-	constexpr int   RAY_HITS = 6;                                   // how many things one sight line is followed through
-	constexpr float RAY_STEP = 1.0f;                                // a sight line carries on this far past each hit, so it doesn't hit the same face again
+	// Raycasts against collision, for anything bigger than LARGEST
+	constexpr       RE::COL_LAYER RAY_LAYER = RE::COL_LAYER::kLOS;  // walls, posts, beams, and anything else that blocks sight
+	constexpr int   RAY_HITS = 6;                                   // the most things a sight line can go through
+	constexpr float RAY_STEP = 1.0f;                                // how far to continue past each hit, so it doesn't hit the same face again
 
-	// Anyone this near the subject or their mount, across and up, is held by them (carried, riding behind) and never hidden
+	// Anyone this close to the subject or their mount is being carried or riding with them, so they're never hidden
 	constexpr float HELD_REACH  =  50.0f;
 	constexpr float HELD_HEIGHT = 250.0f;
 
@@ -39,18 +39,17 @@ namespace
 
 	// ----- What's hidden -----
 
-	const void* owner = nullptr;  // whose hiding it is, a camera session's client or a plugin
+	const void* owner = nullptr;  // who's hiding things, a camera session's client or a plugin
 
 	struct Hidden
 	{
 		RE::ObjectRefHandle ref;
-		RE::NiPointer<RE::NiAVObject> node;  // the node culled, as a reference's 3D can be replaced while hidden
+		RE::NiPointer<RE::NiAVObject> node;  // the hidden node, as a reference's 3D can be replaced in the meantime
 		float clearFor = 0.0f;               // seconds it's been out of the way
 	};
 	std::vector<Hidden> hidden;
 
-	// Candle flames and the like are add-on nodes. a placed model only marks where its flame burns, and one particle system draws every flame
-	// of that kind, so a flame in the way is hidden along with the rest of its kind
+	// Candle flames are add-on nodes. One particle system draws every flame of the same kind, so hiding one hides them all
 	struct HiddenFlame
 	{
 		RE::NiPointer<RE::NiAVObject> drawn;
@@ -67,12 +66,11 @@ namespace
 
 	float sinceCheck = CHECK_INTERVAL;
 
-	// A showing's first updates are each checked, as the camera's still settling on the body then (see Core::Settle), and waiting out the
-	// interval would show what's in the way of where it lands for a moment
+	// Check every update at first, as the camera's still settling (see Core::Settle), and waiting would briefly show what's in the way
 	int openingChecks = OPENING_CHECKS;
 
-	// While neither the camera nor the one shown moves, only their animation changes what's in the way (an equip, a bend), which would
-	// hide and show the same things over and over. so once things settle after a move, nothing comes back until the next one
+	// Once things settle, only the subject's animation changes what's in the way (an equip, a bend), which would keep hiding and showing the same
+	// things. So nothing comes back until the camera or subject moves again
 	struct LastSeen
 	{
 		RE::NiPoint3 eye;
@@ -83,7 +81,7 @@ namespace
 	LastSeen lastSeen;
 	float sinceMoved = 0.0f;
 
-	// Whether something hidden can come back, once it's been out of the way long enough. back in the way, the wait starts again
+	// Whether something's been out of the way long enough to come back
 	bool Settled(float& clearFor, bool inTheWay, float elapsed)
 	{
 		clearFor = inTheWay ? 0.0f : clearFor + elapsed;
@@ -92,7 +90,7 @@ namespace
 
 	// ----- The camera and the body -----
 
-	// The camera as this frame sees from: where it is, its axes, and how wide it sees (tangents of half the view)
+	// The camera's position, axes, and how wide it sees (tangents of half the view)
 	struct View
 	{
 		RE::NiPoint3 eye;
@@ -119,7 +117,7 @@ namespace
 			return std::nullopt;
 		}
 
-		// The camera looks down its own y axis, with x to its right and z up
+		// The camera looks down its own Y axis, with X to its right and Z up
 		const auto& rotate = root->world.rotate;
 		View view;
 		view.eye = root->world.translate;
@@ -131,12 +129,12 @@ namespace
 		return view;
 	}
 
-	// The body: its bones, the points the sight lines go to, how near its front is to the camera, and where its feet are
+	// Where the body is, and where to aim the sight lines
 	struct Body
 	{
-		std::vector<RE::NiPoint3> bones;    // the body itself: head, chest and pelvis, and a horse's back
-		std::vector<RE::NiPoint3> targets;  // where the sight lines go: across the body and either side of it
-		std::vector<RE::NiPoint3> reach;    // what the body's at is this near: the bones, the knees and the hands
+		std::vector<RE::NiPoint3> bones;    // head, chest, and pelvis, plus a horse's back
+		std::vector<RE::NiPoint3> targets;  // where the sight lines go: across the body, and either side of it
+		std::vector<RE::NiPoint3> reach;    // the bones, knees, and hands, for checking what they're using
 		float nearDepth = 0.0f;
 		float feetZ = 0.0f;
 	};
@@ -157,8 +155,7 @@ namespace
 			body.bones.push_back(bone->world.translate);
 		}
 
-		// The sight lines go from above the head down to the knees, or to the chest when framed from there, through the middle of the body
-		// and either side of it across the view
+		// Sight lines go from above the head down to the knees (or the chest, if framed from there), through the middle and either side
 		const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
 		const RE::NiPoint3 knees = pelvis->world.translate - up * ((pelvis->world.translate.z - body.feetZ) * 0.5f);
 		const RE::NiPoint3 side = view.right * BODY_WIDTH;
@@ -181,9 +178,8 @@ namespace
 			body.targets.push_back(point - side);
 		}
 
-		// A rider's horse is shown too: its feet are the floor, and sight lines also go along its body, from the chest to the rump at the
-		// height of its legs and its back, unless the framing leaves it out. headings run from +y towards +x. not a flying mount (a dragon),
-		// far too big to treat as the body
+		// A rider's horse is shown too, so use its feet as the floor, and add sight lines along its body unless it isn't framed. Not for dragons, as
+		// they're far too big. headings run from +Y towards +X
 		RE::NiPointer<RE::Actor> mount;
 		const auto* mountRace = subject->IsOnMount() && subject->GetMount(mount) && mount ? mount->GetRace() : nullptr;
 		if (mountRace && mountRace->data.flags.none(RE::RACE_DATA::Flag::kFlies)) {
@@ -209,7 +205,7 @@ namespace
 		return body;
 	}
 
-	// A sight line from the camera toward a point, stopped in front of the body, so it never reaches what stands level with it
+	// A point on the sight line that stops before the body, so nothing level with it gets hit
 	RE::NiPoint3 StopBefore(const View& view, const Body& body, const RE::NiPoint3& target)
 	{
 		const float depth = view.Depth(target);
@@ -225,7 +221,7 @@ namespace
 	RE::TESObjectREFR* ToPointer(RE::TESObjectREFR* ref) { return ref; }
 	RE::TESObjectREFR* ToPointer(RE::TESObjectREFR& ref) { return &ref; }
 
-	// Every reference within radius of the origin reference, in the interior or the loaded exterior cells
+	// Every reference within radius of the origin, in the interior or any loaded exterior cells
 	template <class Fn>
 	void ForEachRefInRange(RE::TESObjectREFR& origin, float radius, Fn fn)
 	{
@@ -249,7 +245,7 @@ namespace
 		return p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && p.z >= min.z && p.z <= max.z;
 	}
 
-	// Whether the line from a to b passes through the box, both in the box's own space (a slab test)
+	// Whether the line from a to b passes through the box, in the box's own space (a slab test)
 	bool SegmentHitsBox(const RE::NiPoint3& a, const RE::NiPoint3& b, const RE::NiPoint3& min, const RE::NiPoint3& max)
 	{
 		float enter = 0.0f;
@@ -291,12 +287,12 @@ namespace
 		return p.GetDistance(a + ab * t);
 	}
 
-	// Whether any part of a box is on screen, from its corners (numbered so each bit picks a side on one axis). anything reaching behind
-	// the camera only counts from where it passes the camera, so a beam running overhead from behind isn't on screen
+	// Whether any part of a box is on screen, from its corners (each bit of the index picks a side). Anything behind the camera only counts from
+	// where it passes it, so overhead beams don't count
 	bool OnScreen(const View& view, const std::array<RE::NiPoint3, 8>& corners)
 	{
 		constexpr float NEAR_PLANE = 1.0f;
-		constexpr float EDGE = 1.1f;  // a little past the screen's edge, so what's just off it doesn't creep in as the camera moves
+		constexpr float EDGE = 1.1f;  // go slightly past the edge, so things just off screen don't pop in as the camera moves
 
 		std::array<float, 8> depths{};
 		for (int i = 0; i < 8; ++i) {
@@ -324,7 +320,7 @@ namespace
 				project(corners[i], depths[i]);
 			}
 
-			// Each edge once, from its corner with that axis' bit clear, cut where it crosses in front of the camera
+			// Each edge once, cut off where it crosses in front of the camera
 			for (int axis = 1; axis < 8; axis <<= 1) {
 				const int j = i | axis;
 				if ((i & axis) || (depths[i] > NEAR_PLANE) == (depths[j] > NEAR_PLANE)) {
@@ -340,8 +336,7 @@ namespace
 
 	// ----- A reference as a check sees it -----
 
-	// Its shape, and what the tests ask of it, worked out once a check: its bounds as a box in its own space, or failing that a sphere
-	// (people have no bounds, and an effect placed on its own can have no size while paused)
+	// A reference's bounds and test results for a check. Uses a box, or a sphere if it has no bounds (people, some paused effects)
 	struct Measured
 	{
 		bool isBox = false;
@@ -352,14 +347,14 @@ namespace
 		RE::NiPoint3 center;  // the sphere
 		float radius = 0.0f;
 
-		std::array<RE::NiPoint3, 8> corners{};  // the box's corners in the world, or the sphere's extremes on the world axes
+		std::array<RE::NiPoint3, 8> corners{};  // the box's corners in the world, or the sphere's extremes
 		float size = 0.0f;                      // the largest extent in the world
 		float nearDepth = BIG;
 		float farDepth = -BIG;
 		bool aboveFloor = false;
 		bool onScreen = false;
-		bool holdsBody = false;  // the body's inside it (a room's mesh, the seat they're on), which is never hidden, as that'd take it away
-		bool atBody = false;     // the body's at it (AT_BODY), so it stays and takes nothing with it
+		bool holdsBody = false;  // the body's inside it (a room, their seat), so it's never hidden
+		bool atBody = false;     // the body's using it (AT_BODY), so it stays
 	};
 
 	Measured Measure(const Measured& shape, const View& view, const Body& body)
@@ -377,7 +372,7 @@ namespace
 		measured.holdsBody = std::ranges::any_of(body.bones, [&](const RE::NiPoint3& bone) {
 			return measured.isBox ? Inside(measured.toLocal * bone, measured.min, measured.max) : measured.center.GetDistance(bone) < measured.radius;
 		});
-		// how near a point comes to it, in the world
+		// distance from a point to the shape, in the world
 		const auto distance = [&](const RE::NiPoint3& point) {
 			if (!measured.isBox) {
 				return point.GetDistance(measured.center) - measured.radius;
@@ -415,7 +410,7 @@ namespace
 			return sphere.radius > 0.0f ? SphereAt(sphere.center, sphere.radius) : SphereAt(root.world.translate, EFFECT_RADIUS);
 		}
 
-		// The bounds are in the reference's own space, which its 3D's world transform maps to the world
+		// The bounds are in the reference's own space, so convert them to the world
 		for (int i = 0; i < 8; ++i) {
 			const RE::NiPoint3 corner{ (i & 1) ? shape.max.x : shape.min.x, (i & 2) ? shape.max.y : shape.min.y, (i & 4) ? shape.max.z : shape.min.z };
 			shape.corners[i] = root.world * corner;
@@ -427,15 +422,14 @@ namespace
 		return shape;
 	}
 
-	// Big enough that its box can't be trusted, so a sight line has to hit its collision instead
+	// Too big for its box to be accurate, so check its collision instead
 	bool IsBig(const RE::TESObjectREFR& ref, const Measured& measured)
 	{
 		return measured.isBox && measured.size > LARGEST && ref.GetFormType() != RE::FormType::ActorCharacter;
 	}
 
-	// Whether something that isn't big should be hidden. it has to be on screen and above the floor, and either be small and wholly in front
-	// of the body, which clears the edges of the view too, or cross a sight line. the margin widens both for something already hidden, so
-	// it only comes back once it's well out of the way, and a camera going back and forth over the edge doesn't flicker it
+	// Whether something that isn't big should be hidden. It has to be on screen, above the floor, and either small and in front of the body, or
+	// crossing a sight line. margin makes both easier for things already hidden, so they don't flicker
 	bool IsInTheWay(const Measured& measured, const View& view, const Body& body, float margin)
 	{
 		if (!measured.onScreen) {
@@ -464,7 +458,7 @@ namespace
 
 	// ----- The sight lines cast against collision -----
 
-	// Everything with collision on the line from a to b, nearest first, as each hit's reference (nullptr for the ground)
+	// Every collision hit from a to b, nearest first, as references (nullptr for the ground)
 	template <class Fn>
 	void CastRay(RE::bhkWorld& world, RE::CFilter filter, const RE::NiPoint3& from, const RE::NiPoint3& to, Fn onHit)
 	{
@@ -501,13 +495,12 @@ namespace
 		}
 	}
 
-	// What the sight lines hit, as far as they go before the body. wide is the same pushed out from the body by HOLD_MARGIN, for what's
-	// already hidden
+	// What the sight lines hit in front of the body. wide goes HOLD_MARGIN further out, for things that are already hidden
 	struct SightHits
 	{
 		Set<const RE::TESObjectREFR*> hits;
 		Set<const RE::TESObjectREFR*> wide;
-		std::vector<RE::TESObjectREFR*> all;  // both, once each, to check what stands further off than the search reaches
+		std::vector<RE::TESObjectREFR*> all;  // both, without duplicates, for anything beyond the search radius
 	};
 
 	SightHits CastSightLines(RE::Actor* subject, const View& view, const Body& body)
@@ -525,7 +518,7 @@ namespace
 		}
 		center = center / static_cast<float>(body.targets.size());
 
-		// A system group of their own, so the rays aren't filtered out as part of anything they pass
+		// Use our own system group, so the rays aren't filtered out
 		RE::CFilter filter{};
 		filter.SetSystemGroup(RE::bhkCollisionFilter::GetSingleton()->GetNewSystemGroup());
 		filter.SetCollisionLayer(RAY_LAYER);
@@ -552,8 +545,8 @@ namespace
 
 	// ----- What goes with what's in the way -----
 
-	// A counter or a bar is often kit pieces set end to end, each open where it meets the next, so hiding one would leave its neighbours'
-	// open ends showing. a piece is something with a box that can go along with what it touches: its box in its own space, widened by TOUCH
+	// Counters and bars are often several pieces placed end to end, so hiding one would show its neighbours' open ends. Uses a box in the
+	// piece's own space, widened by TOUCH
 	struct Piece
 	{
 		RE::TESObjectREFR* ref = nullptr;
@@ -563,10 +556,10 @@ namespace
 		std::array<RE::NiPoint3, 8> corners{};
 		float size = 0.0f;
 		bool inTheWay = false;
-		bool reachesFront = false;  // some of it is nearer the camera than the body
+		bool reachesFront = false;  // some of it's nearer the camera than the body
 	};
 
-	// Something in the way, or something that could go with it: not a person, the floor, what's off screen or too big, or what the body's in
+	// Skips people, the floor, anything off screen or too big, and whatever the body's in
 	std::optional<Piece> MakePiece(RE::TESObjectREFR& ref, const Measured& measured, bool inTheWay, const Body& body)
 	{
 		if (!measured.isBox || ref.GetFormType() == RE::FormType::ActorCharacter) {
@@ -581,7 +574,7 @@ namespace
 			measured.nearDepth < body.nearDepth };
 	}
 
-	// Whether two pieces touch: a corner of either is in the other's box. pieces set end to end share the corners of the end
+	// Whether either piece has a corner in the other's box
 	bool Touches(const Piece& a, const Piece& b)
 	{
 		const auto reaches = [](const Piece& box, const Piece& other) {
@@ -590,7 +583,7 @@ namespace
 		return reaches(a, b) || reaches(b, a);
 	}
 
-	// The world box round a group's pieces, to keep the group furniture-sized
+	// A group's bounds in the world, to limit its size
 	struct Bounds
 	{
 		RE::NiPoint3 low{ BIG, BIG, BIG };
@@ -607,9 +600,8 @@ namespace
 		float Size() const { return std::max({ high.x - low.x, high.y - low.y, high.z - low.z }); }
 	};
 
-	// What touches something in the way goes with it: the pieces touching it, as long as they reach in front of the body and the group stays
-	// furniture-sized, and the clutter sitting on any of it. what's bigger than LARGEST takes only clutter with it. they're in the way while
-	// the first is, so they come back together. what joins is added to blocking
+	// Adds anything touching what's in the way to blocking: pieces that reach in front of the body, up to GROUP_LARGEST, and clutter on any of
+	// them. Anything bigger than LARGEST only takes its clutter. They come back together too
 	void JoinTouching(const std::vector<Piece>& pieces, std::vector<RE::TESObjectREFR*>& blocking)
 	{
 		std::vector<bool> taken(pieces.size(), false);
@@ -664,11 +656,11 @@ namespace
 
 	RE::NiAVObject* RootOf(RE::TESObjectREFR& ref)
 	{
-		// The player's third-person 3D, as they're in the way like anyone else when a follower is shown
+		// The player's third-person 3D, as they can be in the way when a follower's shown
 		return &ref == RE::PlayerCharacter::GetSingleton() ? ref.Get3D(false) : ref.Get3D();
 	}
 
-	// The particle system a flame spot is drawn by, read by offset, as CommonLib's cross-version layout doesn't give it
+	// The particle system that draws a flame. Read by offset, as CommonLib's cross-version layout doesn't have it
 	RE::NiAVObject* FlameOf(RE::BSValueNode& a_spot)
 	{
 		const std::uintptr_t offset = REL::Module::IsVR() ? 0x158 : 0x130;
@@ -714,7 +706,7 @@ namespace
 		return node && std::ranges::any_of(node->GetChildren(), [](const auto& child) { return HasLight(child.get()); });
 	}
 
-	// Only what isn't culled already, as another mod's hide is theirs to bring back
+	// Skip anything already culled, as another mod may have hidden it
 	void Cull(RE::TESObjectREFR& ref, RE::NiAVObject* node)
 	{
 		if (node && !node->GetAppCulled()) {
@@ -723,7 +715,7 @@ namespace
 		}
 	}
 
-	// Hides the reference's 3D. a light keeps the branch its light is on, as culling that would put the light out too, so only its model goes
+	// Hides a reference's 3D. For lights, only hide the model, as culling the whole thing would turn the light off
 	void Hide(RE::TESObjectREFR& ref, RE::NiAVObject& root)
 	{
 		auto* node = root.AsNode();
@@ -739,7 +731,7 @@ namespace
 		}
 	}
 
-	// Whether someone is held by the subject or their mount, by where their 3D is, as a mod holding an animal can leave its actor elsewhere
+	// Whether the subject or their mount is holding someone. Goes by their 3D, as mods can leave a held animal's actor somewhere else
 	bool IsHeld(RE::TESObjectREFR& a_ref, const RE::NiPoint3& a_feet, const RE::Actor* a_mount)
 	{
 		auto* model = a_ref.GetFormType() == RE::FormType::ActorCharacter ? a_ref.Get3D(false) : nullptr;
@@ -792,7 +784,7 @@ namespace
 		std::vector<RE::NiAVObject*> flames;
 		Set<const RE::TESObjectREFR*> visited;
 		const auto visit = [&](RE::TESObjectREFR& ref) {
-			// The one shown, their horse, whoever's framed with them, and anyone they hold stay
+			// Never hide the subject, their horse, anyone framed with them, or anyone they're holding
 			if (!visited.insert(&ref).second || &ref == subject || &ref == mount.get() || &ref == alsoFramed || ref.IsDisabled() ||
 				ref.IsDeleted() || IsHeld(ref, feet, mount.get())) {
 				return;
@@ -830,13 +822,13 @@ namespace
 			}
 		};
 
-		// What's near enough, and what a sight line hit, as a big mesh can stand further off
+		// Everything nearby, plus anything the sight lines hit, as big meshes can be further away
 		ForEachRefInRange(*subject, view->eye.GetDistance(feet) + REACH_PAD, visit);
 		for (auto* ref : sight.all) {
 			visit(*ref);
 		}
 
-		// What touches something in the way goes with it, and so does a flame on it, rather than being left floating
+		// Also hide anything touching what's in the way, and any flames on it
 		const std::size_t ownBlocking = blocking.size();
 		JoinTouching(pieces, blocking);
 		for (std::size_t i = ownBlocking; i < blocking.size(); ++i) {
@@ -851,7 +843,7 @@ namespace
 			}
 		}
 
-		// What's in the way gets hidden, and what's been clear long enough comes back, while things are still settling after a move
+		// Hide what's in the way, and bring back what's been clear for long enough
 		for (auto* ref : blocking) {
 			if (auto* root = RootOf(*ref); root && !wasHidden.contains(ref)) {
 				Hide(*ref, *root);
@@ -901,7 +893,7 @@ namespace
 
 		flameSpots.clear();
 		lastSeen.known = false;
-		sinceCheck     = CHECK_INTERVAL;  // so the next showing checks at once
+		sinceCheck     = CHECK_INTERVAL;  // so the next session checks right away
 		openingChecks  = OPENING_CHECKS;
 	}
 }
@@ -914,7 +906,7 @@ namespace Obstructions
 			return;
 		}
 
-		// Another owner starts from a clean scene
+		// Bring everything back for a new owner
 		if (a_owner != owner) {
 			RestoreAll();
 			owner = a_owner;

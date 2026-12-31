@@ -6,13 +6,13 @@ namespace Camera::Maths
 {
 	inline constexpr float DEG2RAD = std::numbers::pi_v<float> / 180.0f;
 
-	// Framerate independent lerp factor
+	// Framerate-independent lerp factor
 	inline float SmoothFactor(float a_speed, float a_dt)
 	{
 		return 1.0f - std::exp(-a_speed * a_dt);
 	}
 
-	// Returns the step to apply and removes it from a_pending, settling to exactly 0
+	// Returns this frame's step and takes it off a_pending, settling to exactly 0
 	inline float DrainSmoothed(float& a_pending, float a_factor, float a_epsilon)
 	{
 		float step = std::abs(a_pending) > a_epsilon ? a_pending * a_factor : a_pending;
@@ -33,7 +33,7 @@ namespace Camera::Maths
 		return std::clamp(scale, 0.1f, 10.0f);
 	}
 
-	// Yaw Matrix (Rotation around world Z-axis / Up vector)
+	// Yaw (around world Z)
 	inline RE::NiMatrix3 MakeYaw(float a_angle)
 	{
 		float c = std::cos(a_angle);
@@ -52,7 +52,7 @@ namespace Camera::Maths
 		return m;
 	}
 
-	// Pitch Matrix (Rotation around local X-axis / Right vector)
+	// Pitch (around local X)
 	inline RE::NiMatrix3 MakePitch(float a_angle)
 	{
 		float c = std::cos(a_angle);
@@ -71,7 +71,7 @@ namespace Camera::Maths
 		return m;
 	}
 
-	// Roll Matrix (Rotation around local Y-axis / Forward vector)
+	// Roll (around local Y)
 	inline RE::NiMatrix3 MakeRoll(float a_angle)
 	{
 		float c = std::cos(a_angle);
@@ -95,7 +95,7 @@ namespace Camera::Maths
 	inline RE::NiPoint3 ForwardAxis(const RE::NiMatrix3& a_rot) { return { a_rot.entry[0][1], a_rot.entry[1][1], a_rot.entry[2][1] }; }
 	inline RE::NiPoint3 UpAxis(const RE::NiMatrix3& a_rot) { return { a_rot.entry[0][2], a_rot.entry[1][2], a_rot.entry[2][2] }; }
 
-	// A camera turned round a pivot to the front of a subject heading the given way (from +y towards +x), keeping its height and pitch
+	// Turns a camera around a pivot to the front of the subject, keeping its height and pitch. Headings go from +Y towards +X
 	inline void TurnToFront(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, const RE::NiPoint3& a_pivot, float a_subjectHeading)
 	{
 		const float turn = a_subjectHeading + std::numbers::pi_v<float> - std::atan2(a_rotate.entry[0][1], a_rotate.entry[1][1]);
@@ -115,11 +115,11 @@ namespace Camera::Maths
 		}
 	}
 
-	// A camera out in front of a subject heading the given way (from +y towards +x), looking back at the pivot and tilted down by a_pitch.
-	// Body framing then sets how far away. For where the camera it starts from would give too many different views (a dragon's)
+	// A camera in front of the subject, looking back at the pivot and tilted down by a_pitch. Framing then sets the distance.
+	// For when the starting camera's angle is too unpredictable (a dragon's)
 	inline void FrontView(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, const RE::NiPoint3& a_pivot, float a_subjectHeading, float a_pitch)
 	{
-		constexpr float BACK = 300.0f;  // a starting distance, until framing sets it
+		constexpr float BACK = 300.0f;  // just a start, framing sets the distance
 
 		const float        c = std::cos(a_pitch);
 		const float        s = std::sin(a_pitch);
@@ -128,7 +128,7 @@ namespace Camera::Maths
 		const RE::NiPoint3 forward{ look.x * c, look.y * c, -s };
 		const RE::NiPoint3 up{ look.x * s, look.y * s, c };
 
-		// Each axis is a column: right, forward (the way the camera looks), then up the screen
+		// Each axis is a column: right, forward, up
 		for (int row = 0; row < 3; ++row) {
 			a_rotate.entry[row][0] = right[row];
 			a_rotate.entry[row][1] = forward[row];
@@ -137,12 +137,12 @@ namespace Camera::Maths
 		a_translate = a_pivot - forward * BACK;
 	}
 
-	// A camera beyond the feet of a body lying down, raised and looking down along it with the head toward the top of the screen.
-	// Body framing then sets how far away. False if the body has no length across the floor to look along
+	// Looks down along a body lying down, from past the feet, with the head towards the top of the screen. Framing then sets
+	// the distance. False if the body has no length across the floor
 	inline bool LookAlongLyingBody(RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, const RE::NiPoint3& a_head, const RE::NiPoint3& a_pelvis)
 	{
 		constexpr float PITCH = 60.0f * std::numbers::pi_v<float> / 180.0f;  // down from level
-		constexpr float BACK  = 250.0f;                                       // a starting distance, until framing sets it
+		constexpr float BACK  = 250.0f;                                       // just a start, framing sets the distance
 
 		const RE::NiPoint3 body   = a_head - a_pelvis;
 		const float        length = std::sqrt(body.x * body.x + body.y * body.y);
@@ -156,7 +156,7 @@ namespace Camera::Maths
 		const RE::NiPoint3 forward{ along.x * c, along.y * c, -s };
 		const RE::NiPoint3 up{ along.x * s, along.y * s, c };
 
-		// Each axis is a column: right, forward (the way the camera looks), then up the screen
+		// Each axis is a column: right, forward, up
 		for (int row = 0; row < 3; ++row) {
 			a_rotate.entry[row][0] = right[row];
 			a_rotate.entry[row][1] = forward[row];
@@ -166,7 +166,7 @@ namespace Camera::Maths
 		return true;
 	}
 
-	// A rotation part way to another, by the shortest turn, through quaternions converted both ways here so the convention matches
+	// Blends two rotations the short way round. Converts to quaternions and back here, so the convention matches
 	inline RE::NiMatrix3 BlendRotation(const RE::NiMatrix3& a_from, const RE::NiMatrix3& a_to, float a_t)
 	{
 		auto toQuat = [](const RE::NiMatrix3& m) {
@@ -228,8 +228,8 @@ namespace Camera::Maths
 		return std::atan2(forward.x, forward.y);
 	}
 
-	// The free camera's angles for a camera rotation. Its own rotation is EulerAnglesToAxesZXY(pitch, 0, yaw),
-	// columns Right / Forward / Up, and roll turns Right and Up around Forward, as the roll offset does
+	// The free camera's angles for a rotation. The game builds its own as EulerAnglesToAxesZXY(pitch, 0, yaw), with
+	// right, forward, and up as columns. Roll turns right and up around forward, like the roll offset does
 	inline void AnglesFromRotation(const RE::NiMatrix3& a_rot, float& a_pitch, float& a_yaw, float& a_roll)
 	{
 		RE::NiPoint3 forward = ForwardAxis(a_rot);
@@ -244,7 +244,7 @@ namespace Camera::Maths
 		a_roll             = std::atan2(right.Dot(UpAxis(unrolled)), right.Dot(RightAxis(unrolled)));
 	}
 
-	// A pose's rotation, the inverse of AnglesFromRotation
+	// The inverse of AnglesFromRotation()
 	inline RE::NiMatrix3 RotationFromAngles(float a_pitch, float a_yaw, float a_roll)
 	{
 		RE::NiMatrix3 unrolled;
@@ -284,24 +284,23 @@ namespace Camera::Maths
 	};
 
 	// Body framing's shape, tuned on the vanilla skeleton
-	inline constexpr float FRAMING_HEAD_ROOM = 0.15f;  // how far above the head node the top of the head is taken to be, as a share of the node's height off the floor. About 18 units
-	inline constexpr float FRAMING_MARGIN    = 1.15f;  // the room around a framed body, as a scale on its height, when the client doesn't pass its own
+	inline constexpr float FRAMING_HEAD_ROOM = 0.15f;  // how far the top of the head is above the head node, as a share of its height off the floor. About 18 units
+	inline constexpr float FRAMING_MARGIN    = 1.15f;  // room around a framed body, as a scale on its height, unless the client passes its own
 
-	// The body's top and bottom for framing, and its centre
 	struct BodyPoints
 	{
 		RE::NiPoint3 centre;  // halfway up, over the pelvis
 		RE::NiPoint3 top;     // the top of the head
 		RE::NiPoint3 bottom;  // the floor under the pelvis
 
-		// Two bodies framed together: the middle of each, which the framing fits across the area too
+		// Two bodies framed together: the middle of each, so both fit across the area
 		RE::NiPoint3 sideA;
 		RE::NiPoint3 sideB;
 		bool         pair = false;
 	};
 
-	// From the floor to the top of the head, so crouching, which lowers the pelvis more than the head, doesn't cut the head off.
-	// The top follows the head forward when it leans, and the rest is centred over the pelvis, so an idle that steps aside stays in frame
+	// Floor to the top of the head, so crouching doesn't cut the head off. The top follows a leaning head, and the rest
+	// stays over the pelvis in case an idle steps aside
 	inline BodyPoints MakeBodyPoints(const RE::NiPoint3& a_pelvis, const RE::NiPoint3& a_head, float a_floor)
 	{
 		const float top = a_head.z + (a_head.z - a_floor) * FRAMING_HEAD_ROOM;
@@ -312,8 +311,7 @@ namespace Camera::Maths
 		};
 	}
 
-	// A body lying down, e.g. in a bed, runs from the feet to the top of the head along its length rather than up from the floor,
-	// so a camera looking down on it frames all of it
+	// A body lying down runs feet to head along its length, instead of up from the floor
 	inline BodyPoints MakeLyingBodyPoints(const RE::NiPoint3& a_head, const RE::NiPoint3& a_feet)
 	{
 		const RE::NiPoint3 length = a_head - a_feet;
@@ -321,15 +319,14 @@ namespace Camera::Maths
 		return { (top + a_feet) * 0.5f, top, a_feet };
 	}
 
-	// kFrameUpperBody lying down: the same body from a point on the spine up, along the body as it lies
+	// kFrameUpperBody lying down: from a point on the spine up
 	inline BodyPoints UpperBodyPoints(const BodyPoints& a_body, const RE::NiPoint3& a_spine)
 	{
 		return { (a_body.top + a_spine) * 0.5f, a_body.top, a_spine };
 	}
 
-	// kFrameUpperBody upright: a column over a_over as tall as a_length, its top where the whole body has the top of the head. The length
-	// is taken along the spine, which bending doesn't change, and the column stands over the pelvis, so leaning in (crouching, sneaking,
-	// a drawn weapon or spell) neither shrinks nor moves the frame, only shows in it
+	// kFrameUpperBody upright: a column over a_over, a_length tall, topped at the head. The length is measured along the spine and
+	// centred on the pelvis, so leaning or crouching doesn't shrink or move the frame
 	inline BodyPoints UpperBodyColumn(const BodyPoints& a_body, const RE::NiPoint3& a_over, float a_length)
 	{
 		const RE::NiPoint3 top{ a_over.x, a_over.y, a_body.top.z };
@@ -337,7 +334,7 @@ namespace Camera::Maths
 		return { (top + bottom) * 0.5f, top, bottom };
 	}
 
-	// Two bodies as one: from the lower floor to the higher top, over the point between them
+	// Two bodies as one: lowest floor to highest top, over the point between them
 	inline BodyPoints PairBodyPoints(const BodyPoints& a_one, const BodyPoints& a_two)
 	{
 		const RE::NiPoint3 over   = (a_one.centre + a_two.centre) * 0.5f;
@@ -359,7 +356,7 @@ namespace Camera::Maths
 		float                         a_margin,
 		const FUCK::CameraScreenRect& a_rect)
 	{
-		// The area shrunk by the margin, so the body fits inside it with that much room around
+		// Shrinks the area by the margin
 		const float halfHeight = a_rect.halfHeight / std::max(a_margin, 0.01f);
 		if (halfHeight < 0.01f)
 			return std::nullopt;
@@ -368,7 +365,7 @@ namespace Camera::Maths
 		const auto up      = UpAxis(a_camRotate);
 		const auto right   = RightAxis(a_camRotate);
 
-		// How far the top and bottom are from the centre, up the screen and into it, so a head leaning toward the camera counts as nearer, and so bigger
+		// The top and bottom relative to the centre, up the screen and into it, so a head leaning in counts as nearer
 		const float topUp  = (a_body.top - a_body.centre).Dot(up);
 		const float topFwd = (a_body.top - a_body.centre).Dot(forward);
 		const float botUp  = (a_body.bottom - a_body.centre).Dot(up);
@@ -376,8 +373,7 @@ namespace Camera::Maths
 		if (topUp - botUp < 1.0f)
 			return std::nullopt;
 
-		// Solved in perspective so the top lands on the area's top edge and the bottom on its bottom edge.
-		// For an upright body facing the camera, this is the same as fitting its height
+		// Solved in perspective, so the top and bottom land on the area's edges
 		const float topEdge = (a_rect.centreY + halfHeight) * a_tanHalfV;
 		const float botEdge = (a_rect.centreY - halfHeight) * a_tanHalfV;
 		float depth = ((topUp - botUp) - topEdge * topFwd + botEdge * botFwd) / (topEdge - botEdge);
@@ -386,8 +382,8 @@ namespace Camera::Maths
 
 		float lift = topEdge * (topFwd + depth) - topUp;
 
-		// A pair also needs both bodies, shoulders and all, across an area as wide as it's tall, so the camera may stand further back. Then
-		// centred up the area, rather than filling it top to bottom
+		// A pair also has to fit side by side, shoulders included, so the camera may need to back up. They're then centred
+		// vertically instead of filling the height
 		if (a_body.pair) {
 			constexpr float SHOULDERS = 30.0f;
 			const float     across    = halfHeight * a_tanHalfV;

@@ -16,16 +16,16 @@
 
 namespace
 {
-	constexpr auto SHOWN_VIEW_AGE = std::chrono::milliseconds(500);  // how lately a view was drawn to still be eased from
+	constexpr auto SHOWN_VIEW_AGE = std::chrono::milliseconds(500);  // how old a view can be and still be eased from
 
-	// A bone that's just been rebuilt can be anywhere until its first update, which would frame a point far off and leave the camera there
+	// Just-rebuilt bones can be anywhere until their first update, which would throw the framing way off
 	bool IsPlaced(const RE::NiAVObject& a_bone, const RE::Actor& a_actor)
 	{
 		constexpr float MAX_REACH = 1500.0f;  // from where they stand, enough for a dragon
 		return a_bone.world.translate.GetDistance(a_actor.GetPosition()) < MAX_REACH;
 	}
 
-	// The free camera's own update and pose queries, which a kFree session moves through
+	// The free camera's own update and pose queries, which kFree sessions go through
 
 	struct FreeCameraUpdate
 	{
@@ -57,8 +57,7 @@ namespace
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
 
-	// The third-person camera's update, which places the camera itself every frame while time runs. The horse's and dragon's cameras are
-	// third-person cameras too, with updates of their own
+	// Places the camera every frame while time runs. The horse and dragon cameras are third-person too, but have their own updates
 	template <class T>
 	struct ThirdPersonUpdate
 	{
@@ -82,9 +81,8 @@ namespace
 		static inline REL::Relocation<decltype(thunk)> func;
 	};
 
-	// The player's animation update, which sets the bones everything on them is then placed from. A subject pose goes on straight after,
-	// so what hangs from the posed bones, e.g. a spell's art in a raised hand, gives off its particles from the pose, not from where the
-	// animation had the hand
+	// The player's animation update. A subject pose is applied right after it, so anything attached to the posed bones follows,
+	// e.g. a spell's particles in a raised hand
 	struct PlayerUpdateAnimation
 	{
 		static void thunk(RE::PlayerCharacter* a_this, float a_delta)
@@ -98,7 +96,7 @@ namespace
 
 	SmoothCamAPI::IVSmoothCam2* g_smoothCam = nullptr;
 
-	// The camera settings and their INI keys. Defaults come from Config, and only values that differ are written
+	// Camera settings and their INI keys. Only values that differ from Config's defaults are written
 	const FUCK::INI::Fields<Camera::Config> kConfigFields{ "Camera", {
 		{ "KBMPanSpeed",    &Camera::Config::kbmPanSpeed     },
 		{ "KBMRotSpeed",    &Camera::Config::kbmRotSpeed     },
@@ -133,7 +131,7 @@ namespace
 		}
 	}
 
-	// Who a session shows, the player when it was given no subject
+	// Who a session shows, which is the player if it has no subject
 	RE::Actor* ShownBy(const Camera::Session& a_session)
 	{
 		return a_session.hasSubject ? a_session.subject.get().get() : RE::PlayerCharacter::GetSingleton();
@@ -141,13 +139,13 @@ namespace
 
 	std::string_view GetName(const Camera::Session& a_session)
 	{
-		// Each branch returned on its own, as a ?: of the two would make a temporary copy of the context and point at that
+		// Not a ?:, as that would point at a temporary copy of the context
 		if (a_session.context.empty())
 			return "(unnamed)";
 		return a_session.context;
 	}
 
-	// Blends from one view to another, and returns the change in FOV
+	// Blends between two views, and returns the change in FOV
 	float BlendView(const FUCK::CameraPose& a_from, float a_progress, RE::NiPoint3& a_translate, RE::NiMatrix3& a_rotate, float a_fov)
 	{
 		namespace Maths = Camera::Maths;
@@ -165,8 +163,7 @@ namespace
 		if (a_fov <= 0.0f || a_from.fov <= 0.0f)
 			return 0.0f;
 
-		// The subject's size on screen goes by the distance times the view's width, so the width's inverse is blended, which keeps
-		// them from swelling or shrinking on the way
+		// Blend the inverse of the view's width, as that's what the subject's size on screen follows. They'd swell or shrink partway otherwise
 		const float width = 1.0f / std::lerp(1.0f / Maths::TanHalf(a_from.fov), 1.0f / Maths::TanHalf(a_fov), blend);
 		return Maths::FovFromTanHalf(width) - a_fov;
 	}
@@ -193,7 +190,7 @@ namespace Camera
 
 	void Manager::InstallLateHooks()
 	{
-		// Once every plugin has loaded, so this wraps any other mod's hook on the same update (e.g. SmoothCam's) and always runs last
+		// Installed after every plugin has loaded, so it wraps other mods' hooks (e.g. SmoothCam's) and always runs last
 		const auto updateIdx = REL::Relocate<std::size_t>(0x03, 0x03, 0x04);
 		stl::write_vfunc<RE::ThirdPersonState,  ThirdPersonUpdate<RE::ThirdPersonState>>(updateIdx);
 		stl::write_vfunc<RE::HorseCameraState,  ThirdPersonUpdate<RE::HorseCameraState>>(updateIdx);
@@ -254,7 +251,7 @@ namespace Camera
 		if (!a_options || a_options->size == 0)
 			return false;
 
-		// Read only as much as the caller's version of the struct holds, so newer options keep their defaults
+		// Only copy what the caller's version of the struct has, so newer options keep their defaults
 		FUCK::CameraSessionOptions opts;
 		std::memcpy(&opts, a_options, std::min<std::size_t>(a_options->size, sizeof(opts)));
 
@@ -263,7 +260,7 @@ namespace Camera
 
 		StopEaseOut();
 
-		// The same client beginning again starts over, without being told it was taken over
+		// The same client starting over isn't told it was taken over
 		if (auto existing = Find(opts.client)) {
 			if (existing == _current) {
 				EndCurrent(false);
@@ -272,11 +269,10 @@ namespace Camera
 			}
 		}
 
-		// kContinueView: over a resumable session on the same subject and base, its camera is carried on as it is, copied before the pause
-		// clears its FOV
+		// kContinueView: copy the camera of a resumable session on the same subject and base, before pausing clears its FOV
 		Session*            continued = nullptr;
 		std::optional<Core> carried;
-		// A session with no subject shows the player, so the two are compared by who they show
+		// No subject means the player, so compare who's actually shown
 		auto* const wanted      = opts.subject ? opts.subject : RE::PlayerCharacter::GetSingleton();
 		auto* const currentShow = _current ? ShownBy(*_current) : nullptr;
 		if ((opts.flags & FUCK::CameraSessionFlags::kContinueView) && _current && (_current->flags & FUCK::CameraSessionFlags::kResumable) &&
@@ -294,9 +290,8 @@ namespace Camera
 					                                                            "another subject");
 		}
 
-		// kStartFromView: the view on screen. A session's as it holds it, else the game's own (a conversation camera's) as the last frame
-		// drew it, as the client may already have moved the game's camera or changed its FOV to set up its base. Not when the same client
-		// showed the last frame, so one beginning again (showing someone else) cuts, even past a session its end just resumed
+		// kStartFromView: use the view on screen, either the current session's or the game's (e.g. a conversation camera). The game's comes
+		// from the last frame, as the client may have moved the camera since. A client that's just starting over cuts instead
 		std::optional<FUCK::CameraPose> startView;
 		auto       camera    = RE::PlayerCamera::GetSingleton();
 		const bool shownLate = _shownView && std::chrono::steady_clock::now() - _shownViewAt < SHOWN_VIEW_AGE;
@@ -327,12 +322,12 @@ namespace Camera
 		session->pendingPose      = startView;
 		session->pendingPoseEases = startView.has_value();
 
-		// Its camera, framing, part and facing, its held head and what it hid, so the handover can't be seen
+		// Take over its camera, framing, part, facing, held head, and hidden objects, so the switch isn't visible
 		if (continued) {
 			std::destroy_at(&session->core);
 			std::construct_at(&session->core, *carried);
 			session->continued       = continued;
-			// Held as it was: the same part of the body framed, the pose followed the same way, turning, the head and what's hidden
+			// These flags carry over too
 			using F              = FUCK::CameraSessionFlags;
 			constexpr int kShape = static_cast<int>(F::kFrameUpperBody) | static_cast<int>(F::kFollowPose) | static_cast<int>(F::kNoTurning) |
 			                       static_cast<int>(F::kHoldHeadStill) | static_cast<int>(F::kHideObstructions);
@@ -380,7 +375,7 @@ namespace Camera
 
 		EnterBase(*_current);
 
-		// The client has set the camera up by now, so this is the pose the third-person base holds, unless it's carried on
+		// The client has set the camera up by now, so hold it here
 		if (_current->base == FUCK::CameraBase::kThirdPerson && !continued) {
 			if (auto node = camera ? camera->cameraRoot.get() : nullptr) {
 				_current->fixedTranslate = node->local.translate;
@@ -390,7 +385,7 @@ namespace Camera
 				_current->hasFixedBase   = true;
 			}
 
-			// Moved on the held base only, so the game's own camera is left as it was
+			// Only moves the held base, not the game's camera
 			if (_current->hasFixedBase) {
 				if (_current->flags & FUCK::CameraSessionFlags::kCameraToFront)
 					MoveBaseToFront();
@@ -406,8 +401,7 @@ namespace Camera
 		UpdateCinemacam();
 		UpdateTDM();
 
-		// Put on the camera now, a view handed over or the start, as a client beginning after its update for the frame (SPII swapping who it
-		// shows) would otherwise have a frame drawn from where it set the camera up for its base
+		// Apply right away. If the client began after its update this frame, we'd otherwise draw one from its base camera
 		if (IsOffsetBase(_current->base) && IsBaseReady(*_current))
 			ApplyNode();
 
@@ -436,8 +430,7 @@ namespace Camera
 		UpdateCinemacam();
 		UpdateTDM();
 
-		// A camera handed back opens on the view it was left at and eases into the resumed session's own framing, put on now so no frame
-		// shows the game's
+		// Handed back, so start from the view it was left at. Applied right away, so the game's camera doesn't flash up for a frame
 		if (_current && _current->carriedBack) {
 			_current->carriedBack = false;
 			if (IsBaseReady(*_current))
@@ -458,7 +451,7 @@ namespace Camera
 		std::erase_if(_listeners, [a_userdata](const Listener& l) { return l.userdata == a_userdata; });
 	}
 
-	// A copy, as a listener may add or remove one from inside its callback
+	// Copied, as a listener may add or remove one from its callback
 	void Manager::Notify(FUCK::CameraEvent a_event, const std::string& a_context) const
 	{
 		auto listeners = _listeners;
@@ -489,10 +482,8 @@ namespace Camera
 		Effects::Reset();
 		auto client = _current->client;
 
-		// Handed back to the session it carried on, if that's the one resuming, so nothing hidden shows or the head moves between them. Still
-		// on the same subject, that session keeps its own camera, and opens on the view this one shows, as kStartFromView does, easing from
-		// it into its own starting framing and FOV, so nothing cuts. The subject turns back to how that session had them, as this one's
-		// turns were for its own look at them
+		// Hand back to the session this one carried on, if it's next. Hidden objects and a held head pass over as they are. If it's still
+		// the same subject, it opens on the current view and eases back to its own framing, FOV, and facing
 		auto handBack = _current->continued;
 		if (handBack && _sessions.size() > 1 && _sessions[_sessions.size() - 2].get() == handBack) {
 			if (handBack->flags & FUCK::CameraSessionFlags::kHideObstructions)
@@ -511,7 +502,7 @@ namespace Camera
 					handBack->pendingPoseEases = true;
 					handBack->carriedBack      = true;
 				}
-				// Eased rather than snapped on resume, with the camera. Its start facing when it never turned them itself
+				// Its start facing if it never turned them
 				if (const auto to = handBack->subjectYaw ? handBack->subjectYaw : handBack->startSubjectYaw)
 					handBack->turnBack = Session::TurnBack{ *to };
 			}
@@ -527,7 +518,7 @@ namespace Camera
 		_sessions.pop_back();
 		_current = nullptr;
 
-		// Lifts the session's time freeze now, in case nothing FUCK draws is open to do it
+		// Lift the session's time freeze now, in case nothing FUCK draws is open to do it
 		FUCKMan::GetSingleton()->RefreshGameState();
 
 		if (a_takenOver) {
@@ -542,8 +533,7 @@ namespace Camera
 		session.viewEase.reset();
 		session.turnBack.reset();
 
-		// Remembered now, as the newer session owns the base camera until this one resumes. What it hid and its held head go on to a
-		// session carrying on its view
+		// Remember it before the newer session takes the camera. Hidden objects and a held head stay if it's carrying on this view
 		RememberCamera();
 		if (!a_handingOver) {
 			Obstructions::Restore(session.client);
@@ -568,7 +558,7 @@ namespace Camera
 		if (it == _sessions.end())
 			return;
 
-		// What it set up for the game is still in use by the sessions above it, so the next one up takes it over rather than it being undone
+		// Sessions above still rely on what this one set up, so the next one takes it over
 		auto above = std::next(it) != _sessions.end() ? std::next(it)->get() : nullptr;
 		if (above) {
 			if (a_session.enteredFreeCamera && !above->enteredFreeCamera) {
@@ -626,7 +616,7 @@ namespace Camera
 		if (a_session.base == FUCK::CameraBase::kFree)
 			return inFree;
 
-		// An offset session over a menu's camera waits for a free-camera session above it to leave the free camera
+		// Wait for a free-camera session above to leave the free camera
 		return !inFree || a_session.startingState == RE::CameraState::kFree;
 	}
 
@@ -669,7 +659,7 @@ namespace Camera
 		}
 		RestoreMovement(a_session);
 
-		// A paused session already gave the FOV back, and it may be another session's by now
+		// A paused session already gave the FOV back, and another may be using it by now
 		if (!a_session.paused) {
 			a_session.core.Reset();
 		}
@@ -703,11 +693,11 @@ namespace Camera
 		if (session.base == FUCK::CameraBase::kThirdPerson)
 			logger::info("Third-person camera session turns the subject's {}", session.turnsHeading ? "heading, as the game is running" : "3D, as the game is paused");
 
-		// Carried on as it was, so nothing turns or moves
+		// Carried on, so nothing should move
 		if (session.continued)
 			return;
 
-		// The subject first, as body framing is measured from where it stands
+		// Turn the subject first, as body framing is measured from where they stand
 		if (session.flags & FUCK::CameraSessionFlags::kFaceCamera) {
 			RE::NiPoint3  baseTranslate;
 			RE::NiMatrix3 baseRotate;
@@ -716,7 +706,7 @@ namespace Camera
 			}
 		}
 
-		// Where the subject faced as the session began, for a reset to turn it back to
+		// For Reset
 		session.startSubjectYaw = GetSubjectYaw();
 
 		if (!IsOffsetBase(session.base))
@@ -724,20 +714,20 @@ namespace Camera
 
 		session.tilt = a_options.startTilt;
 
-		// The FOV it opens at, if the client gave one, which a remembered change to the FOV is made from
+		// Set before any remembered FOV change, which is relative to it
 		if (a_options.startFov > 0.0f)
 			session.core.SetStartFov(a_options.startFov);
 
-		// Where the last session in this context left the camera, else the starting framing. Either lands at once rather than easing in
+		// Start where this context's last session left the camera, or on the starting framing. Both land at once
 		const auto& last = session.presets.GetLast();
 		if ((session.flags & FUCK::CameraSessionFlags::kRememberCamera) && last) {
-			// How the subject faced too, only if asked
+			// Only restore their facing if asked to
 			auto offset = *last;
 			if (!(session.flags & FUCK::CameraSessionFlags::kRememberFacing))
 				offset.facingYaw.reset();
 			if (offset.fovChange)
 				offset.fov = 0.0f;
-			// Into the client's framing area as it is now, which its layout or settings may have changed since
+			// Use the client's current framing area, as its layout may have changed
 			if (offset.framed && a_options.startFramed) {
 				offset.framingRect   = { a_options.framingRect.centreX, a_options.framingRect.centreY, a_options.framingRect.halfHeight };
 				offset.framingMargin = a_options.framingMargin;
@@ -759,13 +749,12 @@ namespace Camera
 
 		Preset preset;
 		if (CapturePreset(false, preset) && preset.offset) {
-			// The FOV as a change from where the session began, so the next opens at its own starting FOV, changed as this one was. One
-			// left alone is kept as unchanged, so the next opens at its starting FOV, or the game's, even if either has changed since
+			// Saved as a change from the starting FOV, so it still works if that's different next time. Unchanged is saved as unchanged
 			preset.offset->fov = 0.0f;
 			if (_current->core.IsFovChanged())
 				preset.offset->fovChange = _current->core.GetFovChange();
 
-			// The camera only, so the subject faces however the session starts them (kFaceCamera, or as they stand), unless their facing's kept too
+			// Only keep the facing if asked to
 			if (!(_current->flags & FUCK::CameraSessionFlags::kRememberFacing))
 				preset.offset->facingYaw.reset();
 
@@ -775,7 +764,7 @@ namespace Camera
 
 	void Manager::UpdateSmoothCam()
 	{
-		// Held while any session over the third-person camera is open, paused ones included, so SmoothCam can't take it back between them
+		// Held while any session over the third-person camera is open, even paused, so SmoothCam can't take it back in between
 		bool wanted = std::ranges::any_of(_sessions, [](const auto& a_session) { return a_session->base == FUCK::CameraBase::kThirdPerson; });
 		if (wanted == _holdsSmoothCam || !g_smoothCam)
 			return;
@@ -787,19 +776,18 @@ namespace Camera
 				return;
 
 			auto result = g_smoothCam->RequestCameraControl(handle);
-			// Without its interpolator updates, as with them it still applies its FOV offset for its state (sitting at a bench, sprinting)
+			// No interpolator updates, as SmoothCam would still apply its FOV offsets with them (sitting, sprinting)
 			if (result == SmoothCamAPI::APIResult::OK || result == SmoothCamAPI::APIResult::AlreadyGiven) {
 				_holdsSmoothCam = true;
 				_smoothCamRefused = false;
 				logger::info("Camera: took control from SmoothCam");
 			} else if (!_smoothCamRefused) {
-				// Once until it's given, as it's asked every frame
+				// Asked every frame, so only log it once
 				_smoothCamRefused = true;
 				logger::warn("Camera: SmoothCam refused control ({}), asking again each frame", std::to_underlying(result));
 			}
 		} else {
-			// Straight to where SmoothCam would have the camera, as easing there from the session's view drifts the camera back after a
-			// menu closes, rather than cutting back as the game does without SmoothCam
+			// Go straight to SmoothCam's position. Easing there makes the camera drift back after a menu closes
 			g_smoothCam->SendToGoalPosition(handle, true, false, RE::PlayerCharacter::GetSingleton());
 			g_smoothCam->ReleaseCameraControl(handle);
 			_holdsSmoothCam = false;
@@ -808,10 +796,9 @@ namespace Camera
 		}
 	}
 
-	// With a weapon or magic out, TDM turns the player to the game camera's heading, so with time running (Skyrim Souls) they turned their
-	// back on the session's view. Its yaw control is held only then, standing still, and set to their own yaw each update, so only FUCK
-	// turns them. Sheathed or moving it's left alone, so TDM moves them in an unpaused menu as it does outside one. Turning off its
-	// directional movement instead let the game turn them
+	// With a weapon or magic out, TDM turns the player to the game camera's heading, so in unpaused menus they turned their back on
+	// us. Hold its yaw control, but only while drawn and standing still, so moving still works as normal. Turning off its directional
+	// movement doesn't work, as the game turns them instead
 	void Manager::UpdateTDM()
 	{
 		static const auto tdm      = static_cast<TDM_API::IVTDM2*>(TDM_API::RequestPluginAPI(TDM_API::InterfaceVersion::V2));
@@ -835,8 +822,7 @@ namespace Camera
 
 	void Manager::UpdateCinemacam()
 	{
-		// Borrowed while any session is open, as Cinemacam otherwise moves the camera and FOV on top of ours, its menu cameras included,
-		// and takes back a FOV it read mid-session once we're done
+		// Borrow the camera from Cinemacam during a session, or it adds its own movement and FOV, and restores the wrong FOV after
 		static const auto cinemacam = Cinemacam::API::Get();
 		const bool        wanted    = !_sessions.empty();
 		if (wanted == _holdsCinemacam || !cinemacam)
@@ -865,7 +851,7 @@ namespace Camera
 		if (!IsActive(client))
 			return;
 
-		// Kept for the input hook, which decides between frames whether the controls are in use
+		// The input hook reads these between frames
 		_inputAllowed  = state.inputAllowed;
 		_mouseLocked   = state.mouseLocked;
 		_cameraMoves   = state.cameraMoves;
@@ -893,9 +879,8 @@ namespace Camera
 
 		namespace Keys = Input::Keymap;
 
-		// Blocked while the camera's controls are held, so a menu underneath doesn't act on the same keys. ImGui also only gets the mouse while input is blocked.
-		// A held mouse button or RB blocks on its own, and Ctrl and Shift are then just modifiers. Right-drag and RB turn the subject, so they still block with cameraMoves off,
-		// unless the session doesn't turn it
+		// Block input while the camera's controls are held, so a menu underneath doesn't act on the same keys. ImGui also only gets the
+		// mouse while input is blocked. Right-drag and RB can turn the subject, so they block even with cameraMoves off
 		const bool turns = !(_current->flags & FUCK::CameraSessionFlags::kNoTurning);
 		bool       mouse = !_mouseLocked && ((turns && ButtonDown(Keys::kMouse_Right)) || (_cameraMoves && ButtonDown(Keys::kMouse_Middle)));
 		if (mouse || ButtonDown(Keys::kGP_RB))
@@ -904,8 +889,7 @@ namespace Camera
 		if (!_cameraMoves)
 			return false;
 
-		// Ctrl only when used with the camera's keys or the wheel, so other mods' Ctrl shortcuts still reach the game. With kNoModifier the keys
-		// and wheel block on their own
+		// Ctrl only blocks along with the camera's keys or wheel, so other mods' shortcuts still work. kNoModifier doesn't need Ctrl
 		const bool ctrl = FUCK::IsModifierPressed(FUCK::Modifier::kCtrl);
 		if (!ctrl && !(_current->flags & FUCK::CameraSessionFlags::kNoModifier))
 			return false;
@@ -913,7 +897,7 @@ namespace Camera
 		if (Input::Manager::GetSingleton()->IsWheelInBatch())
 			return true;
 
-		// Ctrl+1-9 too when they load presets
+		// Ctrl+1-9 too, if they load presets
 		if (ctrl && (_current->flags & FUCK::CameraSessionFlags::kPresetHotkeys)) {
 			for (int number = 0; number < 9; ++number) {
 				if (FUCK::IsInputDown(static_cast<std::uint32_t>(KEY::kNum1) + number))
@@ -932,7 +916,7 @@ namespace Camera
 	{
 		namespace Keys = Input::Keymap;
 
-		// Checked against the buttons too, as the core only updates once a frame
+		// Check the buttons too, as the core only updates once a frame
 		return _current && _inputAllowed && _current->core.IsDragging() &&
 		       (ButtonDown(Keys::kMouse_Middle) || ButtonDown(Keys::kMouse_Right));
 	}
@@ -967,7 +951,7 @@ namespace Camera
 		}
 	}
 
-	// Where the subject faces: its heading, or its 3D where that's what turns (see TurnsHeading)
+	// Their heading, or their 3D if that's what turns (see TurnsHeading)
 	std::optional<float> Manager::GetSubjectYaw() const
 	{
 		auto subject = GetSubject();
@@ -987,7 +971,7 @@ namespace Camera
 		if (_current->core.IsModified(true))
 			return true;
 
-		// A turned subject counts too, as Reset turns it back
+		// Turning the subject counts as a change, as Reset turns them back
 		const auto yaw = GetSubjectYaw();
 		if (!yaw || !_current->startSubjectYaw)
 			return false;
@@ -1008,7 +992,7 @@ namespace Camera
 		if (!IsActive(a_client))
 			return false;
 
-		// The one shown before goes back to how they faced
+		// Turn the last subject back to how they faced
 		auto& session = *_current;
 		auto  before  = RE::NiPointer<RE::Actor>(GetSubject());
 		ResetSubject();
@@ -1020,7 +1004,7 @@ namespace Camera
 		session.subjectYaw.reset();
 		session.turnBack.reset();
 
-		// The held third-person camera stays where it is, then follows the new subject as it followed the last
+		// The held third-person camera stays where it is, then follows the new subject
 		auto after = GetSubject();
 		if (before.get() != after) {
 			session.viewEase.reset();
@@ -1047,9 +1031,8 @@ namespace Camera
 		const std::string part    = a_node ? a_node : "";
 		const bool        changed = part != session.framedPart || session.partSideView != a_sideView;
 		session.partSideView = a_sideView;
-		// A new part is framed from the view and facing the session began with: the subject turned back and every camera move eased
-		// away, as framing measures from those and a turned body or moved camera carries the part out of where it's placed
-		// Unless the view's kept, as then nothing should move
+		// Framing is measured from the view and facing the session began with, so turn the subject back and ease away any moves first.
+		// Not with a kept view, as nothing should move
 		const bool reframes = changed && !session.core.KeepsView();
 		if (changed)
 			session.core.RequestSideView(reframes && a_sideView && !part.empty());
@@ -1094,11 +1077,10 @@ namespace Camera
 			_current->core.KeepView(a_keep);
 	}
 
-	// How far down a fresh base (kFreshBase) looks at the body, about what the game's camera does when the player looks level
+	// How far down a kFreshBase camera looks, about the same as the game's when the player looks level
 	constexpr float FRESH_PITCH = 6.0f * Maths::DEG2RAD;
 
-	// Turns the subject to face the camera where it is now. a_afresh also sets the held third-person view afresh in front of them, level
-	// as kFreshBase does, and frames them again
+	// Turns the subject to face the camera. a_afresh also moves the held view in front of them like kFreshBase, and reframes
 	bool Manager::FaceSubject(FUCK::ICameraClient* a_client, bool a_afresh)
 	{
 		if (!IsActive(a_client))
@@ -1115,7 +1097,7 @@ namespace Camera
 		if (to.x == 0.0f && to.y == 0.0f)
 			return false;
 
-		// Which way RotateSubject turns the yaw depends on its matrix, so it's measured rather than assumed
+		// Measure which way RotateSubject turns the yaw, as it depends on the matrix
 		RE::NiMatrix3 probe;
 		probe.SetEulerAnglesXYZ(0.0f, 0.0f, -1.0f);
 		const float sign   = Maths::YawOf(probe) > 0.0f ? 1.0f : -1.0f;
@@ -1138,8 +1120,8 @@ namespace Camera
 		return true;
 	}
 
-	// Where the camera's heading, as a save mid-ease keeps (CapturePreset), and the facing from facing the base camera, as kFaceCamera turns
-	// them, so it holds wherever the base is and whatever the offsets. Written only as far as the client's struct reaches
+	// Gives where the camera's heading, not where it is mid-ease (like CapturePreset). The facing is relative to facing the base
+	// camera. Only writes as much as the client's version of the struct has
 	bool Manager::GetView(const FUCK::ICameraClient* a_client, FUCK::CameraView* a_view)
 	{
 		if (!a_view || a_view->size == 0 || !IsActive(a_client) || !IsOffsetBase(_current->base))
@@ -1197,7 +1179,7 @@ namespace Camera
 		return true;
 	}
 
-	// Eased as a handed-back session turns them back, at once where moves are instant, and let go if anything else turns them meanwhile
+	// Eases or snaps the subject to a yaw. Stops if anything else turns them meanwhile
 	bool Manager::SetSubjectYaw(FUCK::ICameraClient* a_client, float a_yaw, bool a_eased)
 	{
 		if (!IsActive(a_client) || !IsOffsetBase(_current->base) || !GetSubject())
@@ -1218,7 +1200,7 @@ namespace Camera
 		return true;
 	}
 
-	// From the last frame drawn, as whatever changes the view may already have moved the camera
+	// Eases from the last frame drawn, as the camera may have already moved
 	bool Manager::EaseView(FUCK::ICameraClient* a_client, float a_seconds)
 	{
 		if (!a_client || a_seconds <= 0.0f || !_shownView || std::chrono::steady_clock::now() - _shownViewAt >= SHOWN_VIEW_AGE)
@@ -1233,13 +1215,13 @@ namespace Camera
 
 		_current->viewEase = Session::ViewEase{ *_shownView, a_seconds };
 
-		// Applied now, so the next frame doesn't show the end of the ease
+		// Apply it now, so the next frame doesn't show the end of the ease
 		if (_current->hasFixedBase && IsBaseReady(*_current))
 			ApplyNode();
 		return true;
 	}
 
-	// Forgotten in each session open in the context, which still keeps its own camera as it ends, else straight from its file
+	// Forgets the context's camera in any open sessions, or straight from its file. Open ones still save theirs when they end
 	void Manager::ForgetCamera(std::string_view a_context)
 	{
 		bool open = false;
@@ -1307,8 +1289,8 @@ namespace Camera
 		FUCK::CameraStartView view;
 		std::memcpy(&view, a_view, std::min<std::size_t>(a_view->size, sizeof(view)));
 
-		// The framing's measured at the start FOV and from the tilted base, so either changing frames the subject afresh. Landed at once,
-		// with the FOV, as easing the two at their own speeds leaves the camera off the subject while it's dragged
+		// Framing depends on the starting FOV and tilt, so changing either means framing again. Lands at once with the FOV, as easing them
+		// separately pulls the camera off the subject
 		auto&       session = *_current;
 		const float fovWas  = session.core.GetStartFov();
 		session.core.SetStartFov(view.fov);
@@ -1326,8 +1308,8 @@ namespace Camera
 			_current->core.Land();
 	}
 
-	// The game's own switch (what papyrus SetHeadTracking sets), with any target dropped. Each update, as a head reloading (hair with
-	// physics) can pick a target up again
+	// Turns off the game's own head tracking (same as papyrus SetHeadTracking) and drops any target. Repeated each update, as a
+	// reloading head (physics hair) can pick one up again
 	void Manager::HoldHead()
 	{
 		auto& session = *_current;
@@ -1372,14 +1354,14 @@ namespace Camera
 		if (!pose.bones || pose.boneSize == 0)
 			pose.count = 0;
 
-		// A new subject's bones are put back, and theirs start afresh
+		// New subject, so give the old one's bones back and start over
 		auto& session = *_current;
 		auto  subject = GetSubject();
 		if (session.posed.get().get() != subject)
 			RestoreSubjectPose(session);
 		session.posed = subject ? subject->GetHandle() : RE::ActorHandle{};
 
-		// Each bone eases from where it is: a bone the last pose held from what was last written, any other from the animation
+		// Ease each bone from its last pose, or from the animation if it didn't have one
 		const auto continued = [&](Session::PosedBone& a_bone, const Session::PosedBone* a_old) {
 			if (a_old && a_old->wrote) {
 				a_bone.from          = a_old->written;
@@ -1404,7 +1386,7 @@ namespace Camera
 			bones.push_back(std::move(posed));
 		}
 
-		// Bones the last pose held and this one doesn't ease back to the animation
+		// Bones that aren't in the new pose ease back to the animation
 		for (const auto& old : session.posedBones) {
 			if (old.wrote && std::ranges::find(bones, old.node, &Session::PosedBone::node) == bones.end()) {
 				Session::PosedBone leaving{ .node = old.node, .leaving = true };
@@ -1450,8 +1432,7 @@ namespace Camera
 			auto node = root->GetObjectByName(bone.node);
 			if (!node)
 				continue;
-			// What the animation set, unless the bone's still as written last, as when nothing animates it (a paused menu) or it was
-			// already posed this frame
+			// If the bone isn't how we left it, the animation has set it since. It may not have, e.g. in a paused menu
 			if (!bone.wrote || !same(node->local.rotate, bone.written))
 				bone.base = node->local.rotate;
 
@@ -1464,14 +1445,14 @@ namespace Camera
 			nodes.push_back(node);
 		}
 
-		// Each posed branch once, from its top, so the children move with it
+		// Update each posed branch once, from the top
 		RE::NiUpdateData ctx;
 		for (auto node : nodes) {
 			if (std::ranges::find(nodes, node->parent) == nodes.end())
 				node->Update(ctx);
 		}
 
-		// Bones back with the animation are its own again
+		// Let go of bones that are back with the animation
 		std::erase_if(session.posedBones, [](const Session::PosedBone& a_bone) { return a_bone.leaving && a_bone.progress >= 1.0f; });
 		if (session.posedBones.empty())
 			session.posed = {};
@@ -1515,13 +1496,13 @@ namespace Camera
 			_shownViewBy = _current && IsOffsetBase(_current->base) ? _current->client : nullptr;
 		}
 
-		// Set again by DrawPresets() if the list is still open over an entry this frame
+		// DrawPresets() sets this again if the list is still hovered
 		_presetHovered = false;
 
-		// A session waiting on its camera to come back, e.g. for the free camera to be left
+		// A session may be waiting for its camera, e.g. for the free camera to be left
 		TryResume();
 
-		// Taken every frame, so movement from before a session doesn't arrive all at once
+		// Take this every frame, so movement from before a session doesn't arrive all at once
 		const ImVec2 drag = Input::Manager::GetSingleton()->TakeRawMouseDelta();
 
 		if (!_current)
@@ -1544,8 +1525,8 @@ namespace Camera
 		}
 	}
 
-	// The game times its frames in whole milliseconds, which at a high frame rate steps the camera unevenly from one to the next. Averaged,
-	// the steps are even and still add up to the same time. Kept between sessions, as a menu's first frame is often a long one
+	// The game times frames in whole milliseconds, so at high frame rates the camera steps unevenly. Averaging evens it out over the same
+	// total time. Kept between sessions, as a menu's first frame is often a long one
 	float Manager::EvenStep(float a_interval)
 	{
 		constexpr float AVERAGE_RATE = 0.1f;
@@ -1564,8 +1545,7 @@ namespace Camera
 
 		a_interval = EvenStep(a_interval);
 
-		// SmoothCam refuses while another plugin has the camera (a conversation camera still letting go as the session begins), so it's asked
-		// each frame until it's given, as SmoothCam places the camera itself till then
+		// SmoothCam refuses while another plugin has the camera, e.g. a conversation camera still letting go, so keep asking
 		UpdateSmoothCam();
 
 		TurnSubjectBack(a_interval);
@@ -1612,12 +1592,12 @@ namespace Camera
 		if (!node)
 			return;
 
-		// Composed from where the game left the camera, so a client that skipped RevertCamera() can't stack this frame on the last
+		// Undo the last frame's offsets first, in case the client skipped RevertCamera()
 		RevertNode();
 
 		auto& session = *_current;
 
-		// The third-person camera follows the subject's heading, which turning changes, so it's held as the session began, moving only as the subject moves
+		// The game's third-person camera follows the subject's heading, so hold the one the session began with
 		const auto  baseTranslate = session.hasFixedBase ? HeldTranslate() : node->local.translate;
 		const auto  baseRotate    = Tilted(session.hasFixedBase ? session.fixedRotate : node->local.rotate);
 
@@ -1629,7 +1609,7 @@ namespace Camera
 			session.pendingPoseEases = false;
 		}
 
-		// Without offsets there's nothing to apply, unless the base is held, as the game's camera may have moved from it, or the client moves it
+		// No offsets means nothing to apply, unless the base is held or moved by the client
 		RE::NiPoint3  translate;
 		RE::NiMatrix3 rotate;
 		const bool composed = session.core.Compose(baseTranslate, baseRotate, translate, rotate);
@@ -1642,14 +1622,13 @@ namespace Camera
 				session.core.ApplyFov();
 				fovEase = BlendView(ease->from, progress, translate, rotate, session.core.GetFov());
 
-				// Only the client tick advances the ease. The game can also reapply the camera between ticks.
+				// Only the client's update advances the ease. The game can also reapply the camera in between
 				ease->elapsed += std::clamp(a_interval, 0.0f, 0.1f);
 			}
 		}
 		const auto composedAt = translate;
 
-		// The FOV with the view it's for, as it may have been held back earlier this frame till the framing could be measured, or a pose
-		// has just landed with its own
+		// Set the FOV again with the final view, as it may have been held back for framing, or a pose may have just landed with its own
 		session.core.ApplyFov(fovEase);
 		session.client->OnCameraFinalPosition(translate);
 		if (!composed && !session.viewEase && !session.hasFixedBase && session.tilt == 0.0f && translate == composedAt)
@@ -1664,7 +1643,7 @@ namespace Camera
 		session.nodeAppliedRotate     = rotate;
 		session.nodeModifiedRoot      = node;
 
-		// The whole branch, so the camera under the root moves too even when nothing else updates the scene, e.g. in a paused menu
+		// Update the whole branch, so the camera under the root moves too, even if nothing else updates the scene (e.g. a paused menu)
 		RE::NiUpdateData ctx;
 		node->Update(ctx);
 	}
@@ -1683,7 +1662,7 @@ namespace Camera
 		if (!appliedRoot || node != appliedRoot)
 			return;
 
-		// The engine can replace position and rotation separately during a camera transition.
+		// The game can replace position and rotation separately during a camera transition
 		const bool restorePosition = node->local.translate == a_session.nodeAppliedTranslate;
 		const bool restoreRotation = node->local.rotate == a_session.nodeAppliedRotate;
 		if (restorePosition)
@@ -1705,13 +1684,12 @@ namespace Camera
 		if (!camera || camera->currentState.get() != a_state)
 			return;
 
-		// The game has just placed the camera, replacing anything FUCK applied, so this is the new base. ApplyNode() sets the FOV again too, as
-		// a mod can change it during the game's update (ACC eases its own)
+		// The game just placed the camera, so this is the new base. Sets the FOV again too, as other mods can change it (e.g. ACC)
 		_current->nodeModifiedRoot = nullptr;
 		ApplyNode();
 		MatchMovementToView(a_state);
 
-		// The animation has just set the bones again for this frame
+		// The animation just set the bones for this frame
 		ApplySubjectPose(0.0f);
 	}
 
@@ -1804,9 +1782,8 @@ namespace Camera
 		UpdateCameraNode(node);
 	}
 
-	// With the game running (Skyrim Souls), the player walks the way the game's own camera looks, which the held view has left behind. Its
-	// look round the player is turned to the view's, so forward is into the screen. Only while it looks round freely (weapon sheathed), as
-	// otherwise it stays behind the player (see TurnPlayerToView)
+	// In unpaused menus, the player walks relative to the game's camera, not the held view. Match its free look to the view, so
+	// forward is into the screen. Only while the weapon's sheathed, otherwise see TurnPlayerToView
 	void Manager::MatchMovementToView(RE::ThirdPersonState* a_state)
 	{
 		if (!TurnsHeading() || !_current->hasFixedBase || a_state->id != ThirdPersonStateID() || !a_state->freeRotationEnabled)
@@ -1823,8 +1800,8 @@ namespace Camera
 		a_state->freeRotation.x = std::remainder(Maths::YawOf(node->world.rotate) - player->GetAngleZ(), 2.0f * std::numbers::pi_v<float>);
 	}
 
-	// With a weapon drawn the player faces the way the game's camera looks and walks relative to that, so while they're moving they're turned
-	// to the view's heading instead, easing round, and face into the screen as they would behind the camera. TDM can solve this. Standing still they're left be
+	// With a weapon drawn, the player faces and walks the way the game's camera looks, so turn them to the view's heading while they're
+	// moving. TDM can solve this. Standing still, they're left alone
 	void Manager::TurnPlayerToView(float a_interval)
 	{
 		constexpr float TURN_SPEED = 12.0f;
@@ -1846,8 +1823,7 @@ namespace Camera
 			_current->subjectYaw = player->data.angle.z;
 	}
 
-	// The game's camera back behind the player as it was, rather than left looking the way the view did. Still walking, it's left looking
-	// the view's way, so the direction held carries on as it was, towards the camera included
+	// Puts the game's camera back behind the player. If they're still walking, leave it, so the direction they're holding stays the same
 	void Manager::RestoreMovement(Session& a_session)
 	{
 		if (!a_session.gameFreeRotation)
@@ -1895,7 +1871,7 @@ namespace Camera
 			session.pendingPose.reset();
 		}
 
-		// The pose the free camera would show on its own, before FUCK's moves
+		// The free camera's own pose, before FUCK's moves
 		FreeCameraGetTranslation::func(a_state, session.freeBase.translate);
 		FreeCameraGetRotation::func(a_state, session.freeBase.quat);
 		session.freeBase.rotate = session.freeBase.quat.ToRotation();
@@ -1937,8 +1913,7 @@ namespace Camera
 		_current->client->OnCameraFinalPosition(a_translation);
 	}
 
-	// The view on screen. A session on an offset base gives it as it last applied it, with its own FOV, as the game's camera may have been
-	// put back or moved since. Otherwise the game's camera as it is
+	// The view on screen. For offset sessions, it's the one they last applied, as the game's camera may have moved since
 	bool Manager::GetShownView(FUCK::CameraPose& a_view) const
 	{
 		auto camera = RE::PlayerCamera::GetSingleton();
@@ -1961,7 +1936,7 @@ namespace Camera
 		if (!a_pose || !IsActive(a_client))
 			return false;
 
-		// One still to land is where it's heading
+		// A pose that hasn't landed yet is where it's heading
 		if (_current->pendingPose) {
 			*a_pose = *_current->pendingPose;
 			return true;
@@ -1986,7 +1961,7 @@ namespace Camera
 		if (!a_pose || !IsActive(a_client))
 			return false;
 
-		// Offset bases land on it at the next update, solved against the base as it is then
+		// Offset bases solve it on the next update, against the base camera then
 		if (IsOffsetBase(_current->base)) {
 			_current->viewEase.reset();
 			_current->pendingPose      = *a_pose;
@@ -2004,13 +1979,13 @@ namespace Camera
 
 	void Manager::ApplyFreePose(RE::FreeCameraState* a_state, const FUCK::CameraPose& a_pose)
 	{
-		// The free camera holds position, pitch and yaw itself, while roll and FOV are FUCK's
+		// The free camera holds position, pitch, and yaw itself. Roll and FOV are FUCK's
 		a_state->translation = a_pose.position;
 		a_state->rotation.x  = a_pose.pitch;
 		a_state->rotation.y  = a_pose.yaw;
 		_current->core.SnapTo(a_pose.roll, a_pose.fov);
 
-		// Shown as set until the next update recalculates the final pose
+		// Recalculated on the next update
 		_current->freeFinal.valid = false;
 	}
 
@@ -2026,7 +2001,7 @@ namespace Camera
 		return RE::PlayerCharacter::GetSingleton();
 	}
 
-	// The held third-person camera, moved by however far the subject has moved since, e.g. walking with Skyrim Souls. Its turn stays held
+	// The held third-person camera, moved along with the subject (e.g. walking in Skyrim Souls). Its rotation doesn't change
 	RE::NiPoint3 Manager::HeldTranslate() const
 	{
 		auto subject = GetSubject();
@@ -2057,7 +2032,7 @@ namespace Camera
 		if (!node)
 			return false;
 
-		// For components we still own, the base is what was there before the offsets.
+		// If our offsets are still applied, the base is what was there before them
 		const auto& session = *_current;
 		const bool sameRoot = session.nodeModifiedRoot == node;
 		a_translate = sameRoot && node->local.translate == session.nodeAppliedTranslate ?
@@ -2067,8 +2042,7 @@ namespace Camera
 		return true;
 	}
 
-	// Looking down by the session's tilt, about the camera's own right, as FrontView pitches. The framing then places the camera to fit
-	// the subject from there, so they're seen from above (or below) rather than moved off the frame
+	// Tilts the camera down by the session's tilt. Framing then fits the subject from there, so they stay centred
 	RE::NiMatrix3 Manager::Tilted(const RE::NiMatrix3& a_rotate) const
 	{
 		const float tilt = _current ? _current->tilt : 0.0f;
@@ -2117,8 +2091,7 @@ namespace Camera
 			Maths::LookAlongLyingBody(session.fixedTranslate, session.fixedRotate, head->world.translate, pelvis->world.translate))
 			return;
 
-		// On a flying mount (a dragon), the camera can start from any height and tilt, so the view is set afresh: in front of where the dragon
-		// faces, a little above, looking down at the rider
+		// A dragon's camera can start from any height and tilt, so use a set view: in front of the dragon, looking slightly down at the rider
 		constexpr float          FLYING_MOUNT_PITCH = 15.0f * Maths::DEG2RAD;
 		RE::NiPointer<RE::Actor> mount;
 		const auto               race  = subject->IsOnMount() && subject->GetMount(mount) && mount ? mount->GetRace() : nullptr;
@@ -2129,7 +2102,7 @@ namespace Camera
 			return;
 		}
 
-		// Afresh at the front (kFreshBase), or the camera swung round to it, keeping its height and tilt
+		// Set a fresh front view (kFreshBase), or swing the camera around, keeping its height and tilt
 		if (session.flags & FUCK::CameraSessionFlags::kFreshBase) {
 			Maths::FrontView(session.fixedTranslate, session.fixedRotate, BodyMiddle(*subject), subject->GetAngleZ(), FRESH_PITCH);
 			return;
@@ -2137,14 +2110,14 @@ namespace Camera
 		Maths::TurnToFront(session.fixedTranslate, session.fixedRotate, subject->GetPosition(), subject->GetAngleZ());
 	}
 
-	// kFreshBase without kCameraToFront: afresh behind the subject, a front view turned round
+	// kFreshBase without kCameraToFront: a front view, turned around to behind the subject
 	void Manager::MoveBaseBehind()
 	{
 		if (auto subject = GetSubject())
 			Maths::FrontView(_current->fixedTranslate, _current->fixedRotate, BodyMiddle(*subject), subject->GetAngleZ() + std::numbers::pi_v<float>, FRESH_PITCH);
 	}
 
-	// Halfway between the head and the pelvis, which a fresh base looks at until framing places the body
+	// Halfway between the head and pelvis. A fresh base looks here until framing takes over
 	RE::NiPoint3 Manager::BodyMiddle(RE::Actor& a_subject)
 	{
 		const auto head   = a_subject.GetNodeByName("NPC Head [Head]");
@@ -2154,13 +2127,13 @@ namespace Camera
 		return a_subject.GetPosition() + RE::NiPoint3{ 0.0f, 0.0f, 90.0f };
 	}
 
-	// The subject, and anyone framed beside them, measured the same way. They're left out while they've no 3D
+	// The subject, plus anyone framed beside them. They're left out while they have no 3D
 	bool Manager::GetBodyPoints(Maths::BodyPoints& a_body)
 	{
 		if (GetPartPoints(a_body))
 			return true;
 
-		// A part that's there but not placed yet is waited for, rather than framing the whole body
+		// The part's there but not placed yet, so wait for it instead of framing the whole body
 		const auto subject = GetSubject();
 		if (subject && _current && !_current->framedPart.empty() && subject->GetNodeByName(_current->framedPart.c_str()))
 			return false;
@@ -2175,7 +2148,7 @@ namespace Camera
 		return true;
 	}
 
-	// SetPartFraming(): the part's span round its node, or round what hangs off it (a worn or held item) by its bounds
+	// SetPartFraming(): the area around the part's node, or around what's attached to it (a worn or held item)
 	bool Manager::GetPartPoints(Maths::BodyPoints& a_part)
 	{
 		if (!_current || _current->framedPart.empty())
@@ -2187,7 +2160,7 @@ namespace Camera
 		if (!subject)
 			return false;
 
-		// The hold is kept in the subject's own frame, so turning them turns it too rather than leaving it where they stood
+		// Relative to the subject's facing, so it turns with them
 		const float  heading = subject->GetAngleZ();
 		const float  c = std::cos(heading), sn = std::sin(heading);
 		const auto   toLocal = [&](const RE::NiPoint3& v) { return RE::NiPoint3{ v.x * c - v.y * sn, v.x * sn + v.y * c, v.z }; };
@@ -2203,7 +2176,7 @@ namespace Camera
 					centre = bound.center;
 					half   = bound.radius;
 				} else {
-					// An empty node (a sheath with nothing on it) is still a point on the body, which turns with it
+					// An empty node (e.g. a sheath with nothing in it) is still a point on the body
 					half = session.partHeldOffset ? session.partHeldHalf : 20.0f;
 				}
 			}
@@ -2218,7 +2191,7 @@ namespace Camera
 			return false;
 		}
 
-		// A kept head view follows changes in height without panning with the eye or head pose.
+		// A kept head view follows changes in height without panning with the eye or head pose
 		if (session.core.KeepsView() && (session.framedPart == "NPCEyeBone" || session.framedPart == "NPC Head [Head]")) {
 			const auto anchor = subject->GetPosition();
 			centre.x = anchor.x;
@@ -2233,8 +2206,8 @@ namespace Camera
 		if (!GetWholeBodyPoints(a_actor, a_body))
 			return false;
 
-		// kFrameUpperBody: from just below the waist up, which leaves the legs of one seated out of the frame. A rider from half as far again
-		// below the saddle, taking in the horse's back, so the camera keeps lower and back from the horse's head and neck
+		// kFrameUpperBody: from just below the waist up, which leaves out a seated subject's legs. Riders get more room below the
+		// saddle, so the horse's back shows and the camera stays clear of its neck
 		if (!_current || !(_current->flags & FUCK::CameraSessionFlags::kFrameUpperBody))
 			return true;
 
@@ -2245,7 +2218,7 @@ namespace Camera
 			return true;
 		}
 
-		// down the spine from the head to the waist, or to the saddle for a rider, plus the room above the head
+		// Down the spine to the waist, or the saddle for a rider, plus the room above the head
 		std::vector<const char*> chain{ "NPC Head [Head]", "NPC Neck [Neck]", "NPC Spine2 [Spn2]", "NPC Spine1 [Spn1]", "NPC Spine [Spn0]" };
 		const bool riding = subject->IsOnMount();
 		if (riding)
@@ -2262,8 +2235,7 @@ namespace Camera
 			last = bone;
 		}
 		const auto head = subject->GetNodeByName("NPC Head [Head]");
-		// some room below the waist too, and more with a weapon or spell drawn, as the arms and what they hold reach out and down. A rider
-		// half as far again below the saddle
+		// Leave some room below the waist, and more with a weapon or spell drawn, as the arms reach down
 		constexpr float BELOW_WAIST = 1.15f;
 		constexpr float BELOW_WAIST_READY = 1.3f;
 		constexpr float BELOW_SADDLE = 1.5f;
@@ -2272,14 +2244,12 @@ namespace Camera
 		length += a_body.top.z - head->world.translate.z;
 		length *= riding ? BELOW_SADDLE : (ready ? BELOW_WAIST_READY : BELOW_WAIST);
 
-		// sneaking, the whole body is hardly taller than the upper body, so all of it is framed, which shows the stance rather than cutting it
-		// off at the knees. Gone by the state rather than the pose, so an equip or draw animation dipping the body doesn't switch it
+		// Sneaking is barely taller than an upper body, so frame all of it. Checks the state, as equip animations dip the body too
 		if (!riding && subject->IsSneaking())
 			return true;
 
-		// the player's over where they stand, which no stance or idle moves, so the frame doesn't shift with every weapon or catch a lean part
-		// way (a drawn weapon gets more room instead; a rider's position is the saddle). Anyone else's over their body, between the head and
-		// pelvis, as an NPC's work idle (a smith at the anvil) bends them well away from where they stand, and they don't change weapons
+		// Centre the player on where they stand, so weapon stances and idles don't shift the frame. Centre NPCs on their body instead, as
+		// work idles can bend them well away from it (e.g. a smith at the anvil)
 		RE::NiPoint3 over = subject->GetPosition();
 		if (!subject->IsPlayerRef()) {
 			if (auto pelvis = subject->GetNodeByName("NPC Pelvis [Pelv]"))
@@ -2297,7 +2267,7 @@ namespace Camera
 		if (!pelvis || !head || !IsPlaced(*pelvis, *subject) || !IsPlaced(*head, *subject))
 			return false;
 
-		// The feet, also used below for a dragon rider. Lying down, the body is measured from them along its length instead
+		// Someone lying down is measured from the feet, and so is a dragon rider's floor below
 		const auto leftFoot  = subject->GetNodeByName("NPC L Foot [Lft ]");
 		const auto rightFoot = subject->GetNodeByName("NPC R Foot [Rft ]");
 		if (FUCK::IsLyingDown(subject) && leftFoot && rightFoot) {
@@ -2305,8 +2275,7 @@ namespace Camera
 			return true;
 		}
 
-		// A rider's position is the saddle, so the floor is taken from the mount, framing the horse beneath them too. A flying mount (a dragon)
-		// is far too big to fit, so the floor is taken this far below the rider's feet instead, showing some of the dragon around them
+		// Use the mount's floor to fit the horse in, as a rider's position is the saddle. Dragons are too big, so go just below the rider's feet
 		constexpr float FLYING_MOUNT_ROOM = 100.0f;
 		float           floor = subject->GetPosition().z;
 		RE::NiPointer<RE::Actor> mount;
@@ -2322,7 +2291,7 @@ namespace Camera
 		return true;
 	}
 
-	// zoomToFocus: the head, chest, pelvis and feet. None when the camera orbits itself, as there's no subject it's looking at
+	// zoomToFocus: the head, chest, pelvis, and feet. nullopt when the camera orbits in place, as it isn't looking at a subject
 	std::optional<RE::NiPoint3> Manager::GetFocusPoint(FocusPoint a_point)
 	{
 		if (_current && (_current->flags & FUCK::CameraSessionFlags::kPivotAtCamera))
@@ -2358,8 +2327,6 @@ namespace Camera
 		}
 	}
 
-	// The face mesh's authored bound, as skinned geometry's worldBound isn't kept up. Hair is left out, as long hair would hold the camera
-	// well back from the face
 	bool Manager::HasWeaponOut()
 	{
 		auto subject = GetSubject();
@@ -2367,6 +2334,7 @@ namespace Camera
 		return state && state->GetWeaponState() != RE::WEAPON_STATE::kSheathed;
 	}
 
+	// The face mesh's own bound, as worldBound isn't updated on skinned geometry. Leaves out hair, as long hair keeps the camera too far away
 	float Manager::GetHeadRadius()
 	{
 		constexpr float HEAD_RADIUS_FALLBACK = 12.0f;
@@ -2408,18 +2376,17 @@ namespace Camera
 			RE::NiMatrix3 deltaMat;
 			deltaMat.SetEulerAnglesXYZ(0.0f, 0.0f, -a_amount);
 
-			// The heading turns on from where it was last set, as the 3D only catches up with it over the game's next updates, so turning
-			// from the 3D lost part of each step
+			// Turn from the last heading we set. The 3D takes a few updates to catch up, so turning from that would lose some of each step
 			if (TurnsHeading()) {
 				const float step = std::remainder(Maths::YawOf(deltaMat * root->local.rotate) - Maths::YawOf(root->local.rotate), 2.0f * std::numbers::pi_v<float>);
 				SetSubjectYaw(_current->subjectYaw.value_or(subject->GetAngleZ()) + step);
 				return;
 			}
 
-			// Turns the 3D rather than the actor's heading, so head tracking keeps its target instead of following the camera
+			// Turn the 3D instead of the heading, so head tracking keeps its target instead of following the camera
 			root->local.rotate = deltaMat * root->local.rotate;
 
-			// The whole branch, so the body follows even when its animation isn't updating, e.g. in a paused menu
+			// Update the whole branch, so the body follows even if its animation isn't updating (e.g. a paused menu)
 			RE::NiUpdateData ctx;
 			root->Update(ctx);
 
@@ -2434,8 +2401,7 @@ namespace Camera
 			SetSubjectYaw(*_current->startSubjectYaw);
 	}
 
-	// A paused third-person session turns the 3D, which the game can still put back to the heading, e.g. with a position update
-	// queued as the menu opened. It's turned back, so the subject keeps the facing it was given
+	// The game can still reset the 3D to the heading while paused, e.g. from a position update queued as the menu opened. Turn it back
 	void Manager::HoldSubjectYaw()
 	{
 		if (!IsThirdPerson() || TurnsHeading() || !_current->subjectYaw)
@@ -2447,9 +2413,8 @@ namespace Camera
 			SetSubjectYaw(*_current->subjectYaw);
 	}
 
-	// Handed back, the subject eases to the resumed session's facing alongside its camera. Before HoldSubjectYaw, which would put them
-	// there at once, and before the camera's composed, so it's placed from where they face this frame. Turned at once where moves are
-	// instant (a dialogue camera's cut), and let go once anything else turns them, the player's controls included
+	// Eases the subject to a handed-back session's facing, along with its camera. Runs before HoldSubjectYaw() and before the camera
+	// is composed. Instant with kInstantMoves, and stops if anything else turns them, like the player's controls
 	void Manager::TurnSubjectBack(float a_interval)
 	{
 		auto& turn = _current->turnBack;
@@ -2486,7 +2451,7 @@ namespace Camera
 		if (!root)
 			return;
 
-		// The heading matches YawOf(), and moving the 3D to it also undoes any earlier 3D turn
+		// Same heading as YawOf(), and moving the 3D to it undoes any earlier 3D turn
 		if (TurnsHeading()) {
 			subject->data.angle.z = a_yaw;
 			subject->Update3DPosition(true);
@@ -2494,7 +2459,7 @@ namespace Camera
 			return;
 		}
 
-		// Turned around world Z by the difference, keeping any tilt. A positive yaw turns the opposite way to MakeYaw
+		// Turn around world Z by the difference, keeping any tilt. A positive yaw turns the opposite way to MakeYaw
 		float delta = a_yaw - Maths::YawOf(root->local.rotate);
 
 		root->local.rotate = Maths::MakeYaw(-delta) * root->local.rotate;
@@ -2513,7 +2478,7 @@ namespace Camera
 		if (!subject || !dataHandler || a_transform.cellPlugin.empty())
 			return;
 
-		// Only within the loaded area, as Photo Mode does, since moving across cells needs a load
+		// Only within the loaded area, as moving across cells needs a load
 		auto cell = dataHandler->LookupForm<RE::TESObjectCELL>(a_transform.cellLocalID, a_transform.cellPlugin);
 		if (!cell || !cell->IsAttached())
 			return;
@@ -2560,7 +2525,7 @@ namespace Camera
 		auto  subject = GetSubject();
 
 		if (IsOffsetBase(session.base)) {
-			// Where the camera is heading, so a save mid-ease keeps the intended view
+			// Save where the camera's heading, not where it is mid-ease
 			OffsetPreset offset;
 			auto         targets = session.core.GetTargetOffsets();
 			offset.offset        = { targets.translate.x, targets.translate.y, targets.translate.z };
@@ -2575,7 +2540,7 @@ namespace Camera
 				offset.framingRect = { rect.centreX, rect.centreY, rect.halfHeight };
 			}
 
-			// Relative to the base camera, as that's placed around the subject and moves with it between cells
+			// Relative to the base camera, so it works in any cell
 			RE::NiPoint3  baseTranslate;
 			RE::NiMatrix3 baseRotate;
 			auto          root = subject ? subject->Get3D(false) : nullptr;
@@ -2605,7 +2570,7 @@ namespace Camera
 			transform.position        = { position.x, position.y, position.z };
 			transform.angle           = { angle.x, angle.y, angle.z };
 
-			// Turning moves the 3D rather than the heading, so keep its facing too
+			// Turning only moves the 3D, so save its facing too
 			if (auto root = subject->Get3D(false)) {
 				transform.facingYaw = Maths::YawOf(root->local.rotate);
 			}
@@ -2658,7 +2623,7 @@ namespace Camera
 			if (!SetPose(session.client, &pose))
 				return false;
 		} else {
-			// Saved from a session on the other kind of base under the same context, so it can't be loaded here
+			// Saved on the other kind of base, so it can't be loaded here
 			return false;
 		}
 
@@ -2723,7 +2688,7 @@ namespace Camera
 		bool  enabled = (session.flags & FUCK::CameraSessionFlags::kPresetHotkeys) && session.presets.IsOpen();
 		bool  ctrl    = FUCK::IsModifierPressed(FUCK::Modifier::kCtrl);
 
-		// Skipped while typing, or while the list is open over an entry, where the same keys assign instead
+		// Not while typing, or while hovering a preset, where the same keys assign instead
 		bool canLoad = a_allowed && enabled && !_presetHovered && !ImGui::GetIO().WantTextInput;
 
 		for (int number = 1; number <= 9; ++number) {
@@ -2749,7 +2714,7 @@ namespace Camera
 		auto  spacing = FUCK::GetStyleVarVec(ImGuiStyleVar_ItemSpacing).x;
 		auto  padding = FUCK::GetStyleVarVec(ImGuiStyleVar_FramePadding).x * 2.0f;
 
-		// Styled buttons come out wider than their text and padding, so lay out from each one's width as last drawn
+		// Styled buttons are wider than their text and padding, so use each one's last drawn width
 		auto buttonWidth = [&](const char* a_label, float a_measured) {
 			return a_measured > 0.0f ? a_measured : FUCK::CalcTextSize(a_label).x + padding;
 		};
@@ -2794,7 +2759,7 @@ namespace Camera
 				FUCK::SetTooltip("$FUCK_Camera_PresetHotkeysTT"_T);
 			}
 
-			// Ctrl+1-9 on the entry under the mouse gives it that shortcut, and Ctrl+0 clears it
+			// Ctrl+1-9 assigns that hotkey to the hovered preset, and Ctrl+0 clears it
 			_presetHovered = hotkeys && hovered >= 0;
 			if (_presetHovered && ImGui::GetIO().KeyCtrl) {
 				for (int number = 0; number <= 9; ++number) {
@@ -2859,7 +2824,7 @@ namespace Camera
 			changed |= FUCK::Checkbox("$FUCK_Camera_InvertTurn"_T, &_config.invertTurn, true, true);
 		}
 
-		// The speeds under a node, as few want them. A fixed ID, so its state isn't the label's
+		// Few people want these, so tuck them away. Uses a fixed ID, so its state doesn't depend on the label
 		const std::string feel = std::string{ "$FUCK_Camera_Feel"_T } + "###FUCKCameraFeel";
 		if ((a_flags & FUCK::CameraSettingsFlags::kSpeeds) && FUCK::TreeNode(feel.c_str())) {
 			// Open on the tab for whichever device is in use
@@ -2871,8 +2836,8 @@ namespace Camera
 			float  tabRowWidth = FUCK::GetContentRegionAvail().x;
 			float  tabRowTop   = FUCK::GetCursorScreenPos().y;
 
-			// A small reset at the tab row's far end, which the bar keeps room for, resting on the bar's line as the tabs do. Drawn before
-			// the bar, by its size and the line as last drawn, so the cursor's only ever put back after it, never on past what's drawn
+			// A small reset button at the end of the tab row, sitting on the bar's line. Drawn before the bar, using last frame's size and
+			// position, so the cursor never ends up past the content
 			static ImVec2 s_resetSize{};
 			static float  s_barLine     = 0.0f;  // below the row's top
 			bool          resetPressed  = false;
@@ -2908,7 +2873,7 @@ namespace Camera
 					}
 				}
 
-				// Gamepad Tab. The bar's line is under it, open or not
+				// Gamepad Tab. Also measures where the bar's line is
 				const bool gamepadOpen = FUCK::BeginTabItem("$FUCK_Camera_TabGP"_T, flagsGP);
 				s_barLine              = FUCK::GetItemRectMax().y - tabRowTop;
 				if (gamepadOpen) {
@@ -2930,7 +2895,7 @@ namespace Camera
 			}
 
 			if (resetPressed) {
-				// Only the speeds, as the toggles sit outside the tabs
+				// Only resets the speeds, as the toggles aren't in the tabs
 				const Config kept   = _config;
 				_config             = def;
 				_config.cinematic   = kept.cinematic;
@@ -2952,7 +2917,7 @@ namespace Camera
 
 	void Manager::DrawHelpMarker(FUCK::CameraSessionFlags a_flags, const char* a_extraKBM, const char* a_extraGP)
 	{
-		// Goes by the caller's flags rather than the running session, as settings pages draw this with no session at all
+		// Uses the caller's flags, as settings pages can draw this without a session
 		bool isGamepad = FUCK::GetInputDevice() == FUCK::InputDevice::kGamepad;
 		bool keyboard  = !(a_flags & FUCK::CameraSessionFlags::kNoKeyboard);
 

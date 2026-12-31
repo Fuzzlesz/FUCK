@@ -23,7 +23,7 @@ namespace ImGui
 		const auto newWindowPos = ImVec2{ window->Pos.x - borderSize, window->Pos.y - borderSize };
 		const auto extendedBB   = ImRect(newWindowPos, newWindowPos + ImVec2(window->Size.x + 2 * borderSize, window->Size.y + 2 * borderSize));
 
-		// Inverted corners are centred on the corner itself, so the window's own rounding lines up with it
+		// Inverted corners are centred on the corner itself, so use the window's own rounding
 		float extendedRounding = 0.0f;
 		if (window->WindowRounding > 0.0f)
 			extendedRounding = UseInvertedCorners() ? window->WindowRounding : window->WindowRounding + borderSize;
@@ -50,14 +50,14 @@ namespace ImGui
 		window->DrawList->AddRectFilled(bb.Min, bb.Max, GetUserStyleColorU32(USER_STYLE::kSeparator));
 	}
 
-	// Labels use the light face, as the game's menus do, but only while FUCK's own font is current, so a font a plugin pushed is kept
+	// Labels use the light face like the game's menus, unless a plugin pushed its own font
 	ImFont* GetLabelFont()
 	{
 		auto fonts = MANAGER(IconFont);
 		return GetFont() == fonts->GetRegularFont() ? fonts->GetLightFont() : GetFont();
 	}
 
-	// Whether the mouse is over a row, or the gamepad or keyboard's focus is on something in it, so its label lights up
+	// Whether a row's hovered, or has keyboard or gamepad focus, so its label lights up
 	bool IsRowLit(const ImRect& a_row)
 	{
 		ImGuiContext& g      = *GImGui;
@@ -65,7 +65,7 @@ namespace ImGui
 		if (!window || (window->Flags & ImGuiWindowFlags_NoInputs) || (g.CurrentItemFlags & ImGuiItemFlags_Disabled))
 			return false;
 
-		// Not while something elsewhere is held, such as a slider being dragged past this row
+		// Not while something else is held, e.g. dragging a slider past this row
 		const bool free = g.ActiveId == 0 || g.ActiveId == g.HoveredId;
 		if (free && g.HoveredWindow == window && IsMouseHoveringRect(a_row.Min, a_row.Max, false))
 			return true;
@@ -73,14 +73,14 @@ namespace ImGui
 		return g.NavCursorVisible && g.NavWindow == window && g.NavId != 0 && a_row.Overlaps(WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]));
 	}
 
-	// Labels are dimmed at rest and lit while their row is, as the game's menus do. A share of the text colour, so it suits any style
+	// Labels are dim until their row's lit, like the game's menus. Uses a share of the text colour, so it works with any style
 	ImU32 GetLabelColour(bool a_lit)
 	{
 		constexpr float REST_ALPHA = 0.7f;
 		return GetColorU32(ImGuiCol_Text, a_lit ? 1.0f : REST_ALPHA);
 	}
 
-	// A faint band behind a lit row, strongest at its middle and fading out to either end, in the text colour so it suits any style
+	// A faint band behind a lit row, fading out at both ends. Uses the text colour, so it works with any style
 	void DrawRowHighlight(const ImRect& a_row)
 	{
 		constexpr float PEAK_ALPHA = 0.06f;
@@ -93,8 +93,7 @@ namespace ImGui
 		drawList->AddRectFilledMultiColor({ middle, a_row.Min.y }, a_row.Max, peak, clear, clear, peak);
 	}
 
-	// The gap above a labelled row, the item spacing's Y, so rows space themselves evenly whatever widgets they hold. Not for a
-	// widget on the same line as another, nor the first item in a window
+	// The gap above a labelled row, so rows are spaced evenly. Not for widgets on the same line, or a window's first item
 	void AddRowSpacing()
 	{
 		ImGuiWindow* window = GetCurrentWindow();
@@ -108,7 +107,7 @@ namespace ImGui
 
 	void LeftAlignedTextImpl(const char* label)
 	{
-		// A label of its own starts a row, so the row's gap goes above it first
+		// A label starts a new row, so add its gap first
 		if (label && label[0] && !std::string_view(label).starts_with("##"))
 			AddRowSpacing();
 
@@ -128,8 +127,7 @@ namespace ImGui
 		auto& style          = Styles::GetSingleton()->user;
 
 		if (hasLabel) {
-			// Split from where the region starts rather than the cursor, as AlignedWidgetLayout does, so an indented row's widget lines
-			// up with the rows above it and with far-aligned widgets (checkboxes) beside it, the indent coming out of the label's gap
+			// Split from the start of the region like AlignedWidgetLayout, not the cursor, so indented rows line up with the ones above
 			ImGuiWindow* window      = GetCurrentWindow();
 			float        regionStart = window->WorkRect.Min.x - window->Pos.x + window->Scroll.x;
 			float        regionWidth = (startX + fullAvailX) - regionStart;
@@ -141,7 +139,7 @@ namespace ImGui
 			// 0.5f uses ImGui's native FramePadding identically to AlignTextToFramePadding()
 			float offY = style.labelAlign.y == 0.5f ? GetStyle().FramePadding.y : (targetHeight - textH) * style.labelAlign.y;
 
-			// The row runs from the label to the end of the region, the widget's width not being known yet
+			// Covers the whole region, as we don't know the widget's width yet
 			const ImVec2 rowMin = GetCursorScreenPos();
 			const ImRect row(rowMin, { rowMin.x + fullAvailX, rowMin.y + targetHeight });
 			const bool   lit = IsRowLit(row);
@@ -149,7 +147,6 @@ namespace ImGui
 				DrawRowHighlight(row);
 			ImU32 textColor = GetLabelColour(lit);
 
-			// Calculate exact screen position
 			ImVec2 screenPos = GetCursorScreenPos();
 			screenPos.y += std::max(0.0f, offY);
 
@@ -157,11 +154,10 @@ namespace ImGui
 			GetWindowDrawList()->AddText(GetLabelFont(), GetFontSize(), screenPos, textColor, labelView.data(), labelView.data() + labelView.size());
 		}
 
-		// Advance cursor to the start of the right pane safely
+		// Move to the start of the right pane
 		SetCursorPos(ImVec2(rightPaneStart, startY));
 
-		// A width given for this item, or pushed for a run of them, is kept, so several widgets can share a line. Beside a label a
-		// pushed width is held to the right pane, as one pushed for a whole body would otherwise run past its edge
+		// Keep a width that's already set, so widgets can share a line. With a label, limit pushed widths to the right pane
 		const float rightPaneAvail = std::max(1.0f, (startX + fullAvailX) - rightPaneStart);
 		if (!(GImGui->NextItemData.HasFlags & ImGuiNextItemDataFlags_HasWidth)) {
 			if (GetCurrentWindow()->DC.ItemWidthStack.Size == 0)
@@ -229,7 +225,7 @@ namespace ImGui
 		static constexpr const char* kEllipsis = "...";
 		const float                  avail     = a_maxW - CalcTextSize(kEllipsis).x;
 
-		// The longest run of whole characters that fits, found by halving
+		// The most whole characters that fit
 		std::vector<const char*> bounds;
 		for (const char* p = a_text; p < a_end;) {
 			bounds.push_back(p);
@@ -297,8 +293,7 @@ namespace ImGui
 
 	void PlaceTooltipBesideItem(const ImRect& a_item)
 	{
-		// On its right, else its left when the right lacks the room and the left has more, else under it, or over it near the bottom.
-		// Sized from the tooltip as last drawn, as this one isn't yet, so a change of size settles a frame late
+		// Placed on the right, left, below, or above, depending on room. Uses the tooltip's last size, so changes settle a frame late
 		ImGuiContext& g       = *GImGui;
 		const ImVec2  workMin = GetMainViewport()->WorkPos;
 		const ImVec2  workMax = workMin + GetMainViewport()->WorkSize;
@@ -317,7 +312,7 @@ namespace ImGui
 			return;
 		}
 
-		// Too wide an item for either side, such as a row across its panel
+		// No room either side, e.g. a row as wide as its panel
 		const bool  above = a_item.Max.y + gap + size.y > workMax.y && a_item.Min.y - workMin.y > workMax.y - a_item.Max.y;
 		const float x     = std::clamp(a_item.Min.x, workMin.x, std::max(workMin.x, workMax.x - size.x));
 		SetNextWindowPos(ImVec2(x, above ? a_item.Min.y - gap : a_item.Max.y + gap), ImGuiCond_Always, ImVec2(0.0f, above ? 1.0f : 0.0f));
@@ -346,8 +341,7 @@ namespace ImGui
 		ImVec2 pos = window->DC.CursorPos;
 		ImRect bb(pos, pos + logical_sz);
 
-		// Nudge the interaction/nav bounding box down slightly.
-		// To allieviate the issue of navigation prioritising poorly.
+		// Nudge the interaction/nav bounding box down slightly, to help with navigation prioritising poorly
 		float navNudge = 6.0f * scale;
 		bb.Min.y += navNudge;
 		bb.Max.y += navNudge;
@@ -392,7 +386,7 @@ namespace ImGui
 			float tooltipPad = 12.0f * scale;
 			PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tooltipPad, tooltipPad));
 
-			// Following the mouse, ImGui's own offset clears the cursor (see MouseCursorScale), so only the gamepad's needs placing
+			// ImGui already offsets mouse tooltips (see MouseCursorScale), so only place the gamepad's
 			if (!anchorToMouse)
 				PlaceTooltipBesideItem(bbVisual);
 
@@ -407,7 +401,7 @@ namespace ImGui
 
 	namespace
 	{
-		// A card's picture for this frame's tooltip, shown large over its text (see SetTooltipPicture)
+		// The picture for this frame's tooltip (see SetTooltipPicture)
 		struct TooltipPicture
 		{
 			ImTextureID texture{};
@@ -463,12 +457,12 @@ namespace ImGui
 			float tooltipPad = 12.0f * scale;
 			PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tooltipPad, tooltipPad));
 
-			// Following the mouse, ImGui's own offset clears the cursor (see MouseCursorScale), so only the gamepad's needs placing
+			// ImGui already offsets mouse tooltips (see MouseCursorScale), so only place the gamepad's
 			if (!anchorToMouse)
 				PlaceTooltipBesideItem(GImGui->LastItemData.Rect);
 
 			if (BeginTooltipThemed()) {
-				// Wrap the text at the picture's right edge so it stays aligned with the image.
+				// Wrap the text at the picture's right edge so it stays aligned with the image
 				const float picture = DrawTooltipPicture();
 				if (picture > 0.0f)
 					PushTextWrapPos(GetCursorPosX() + picture);
@@ -482,7 +476,7 @@ namespace ImGui
 		}
 	}
 
-	// Draws [Brackets] in yellow. A translation's written \n is already a line break, as the loader turns it into one
+	// Draws [Brackets] in yellow
 	void DrawFormattedText(const char* text)
 	{
 		if (!text)
@@ -490,7 +484,7 @@ namespace ImGui
 
 		std::string s(text);
 
-		// If there are no brackets, draw normally so native ImGui auto-wrap still functions optimally
+		// No brackets, so use ImGui's own wrapping
 		if (s.find('[') == std::string::npos && s.find(']') == std::string::npos) {
 			TextUnformatted(s.c_str());
 			return;
@@ -499,7 +493,7 @@ namespace ImGui
 		ImVec4 cHighlight = ImVec4(1.0f, 0.85f, 0.2f, 1.0f);  // Yellow
 		ImVec4 cNormal    = GetStyleColorVec4(ImGuiCol_Text);
 
-		// Lines as close as one wrapped paragraph's, rather than a row gap apart
+		// Space lines like a wrapped paragraph, not like rows
 		PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(GetStyle().ItemSpacing.x, 0.0f));
 
 		size_t line_start = 0;
@@ -529,8 +523,7 @@ namespace ImGui
 			if (tokens.empty()) {
 				TextUnformatted("");
 			} else {
-				// Word by word, each with the spaces after it, so the line wraps between words at the wrap width as plain text does. Drawn
-				// a token at a time, a word that came after another on the line would wrap a letter at a time in the little room left
+				// Draw a word at a time, so lines wrap between words. Longer pieces would wrap letter by letter near the end of a line
 				const float wrapPos   = GetCurrentWindow()->DC.TextWrapPos;
 				bool        lineStart = true;
 				for (const auto& [run, highlight] : tokens) {
@@ -553,7 +546,7 @@ namespace ImGui
 								lineStart = true;
 							}
 						}
-						// A new line doesn't start with the spaces that came before its word
+						// Skip spaces at the start of a new line
 						if (lineStart)
 							while (*word == ' ' && word < run.c_str() + pieceEnd)
 								++word;
@@ -578,7 +571,7 @@ namespace ImGui
 		float scale     = GetDynamicWidgetScale();
 		float size      = (largeFont ? largeFont->LegacySize : GetStyle().FontSizeBase) * scale;
 
-		// Room above to set it apart from what's before. Nothing extra below, as the row under it brings its own gap (AddRowSpacing)
+		// Extra room above to set it apart. The row below brings its own gap (AddRowSpacing)
 		Dummy(ImVec2(0.0f, 16.0f * scale));
 
 		PushFont(largeFont, size);
@@ -609,7 +602,6 @@ namespace ImGui
 
 	ImU32 GetDynamicTextColor(bool highlighted)
 	{
-		// Returns Highlighted style if true, otherwise standard disabled/dim text
 		return highlighted ? GetUserStyleColorU32(USER_STYLE::kTextHovered) : GetColorU32(ImGuiCol_TextDisabled);
 	}
 
@@ -684,7 +676,7 @@ namespace ImGui
 	{
 		auto inputMgr = MANAGER(Input);
 
-		// Do not forcefully trap focus if the user is operating the cursor via joystick
+		// Don't trap focus while the joystick is moving the cursor
 		if (inputMgr->IsCursorMovedByJoystick()) {
 			return false;
 		}
@@ -719,8 +711,7 @@ namespace ImGui
 	{
 		ImGuiContext& g = *GImGui;
 
-		// A move or init request still in flight would be applied next frame against the window cleared here, which crashes in
-		// NavMoveRequestApplyResult, so they're cancelled first. Focus is let go through ImGui, so its own state goes with it
+		// Cancel any pending move or init request, or it's applied to a cleared window next frame and crashes
 		NavMoveRequestCancel();
 		g.NavInitRequest          = false;
 		g.NavInitRequestFromMove  = false;

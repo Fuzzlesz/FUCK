@@ -18,7 +18,7 @@ namespace ImGui
 
 			auto ap = CalcArrowIconParams(aspect, isOpen, frameHeight, baseIconSize * scale, 1.0f);
 
-			// Center horizontally within its own max dimension to prevent shifting on open/close
+			// Centre within its largest dimension to prevent shifting on open/close
 			float maxIconDim  = std::max(ap.drawSize.x, ap.drawSize.y);
 			float iconOffsetX = (maxIconDim - ap.drawSize.x) * 0.5f;
 
@@ -27,13 +27,12 @@ namespace ImGui
 				isOpen ? IconDirection::kDown : IconDirection::kRight);
 		}
 
-		// Expand all or collapse all, picked from any header's right-click menu. It reaches every header in the same
-		// root window the next frame and then expires, so each header's own state takes over again
+		// Expand all or collapse all, from any header's right-click menu. Applies to every header in the same root window for one frame
 		struct FoldAll
 		{
 			ImGuiID root    = 0;
 			int     pending = -1;  // 0 collapse, 1 expand, for the next frame
-			int     live    = -1;  // the request headers act on this frame
+			int     live    = -1;  // for this frame
 			int     frame   = -1;
 		};
 		FoldAll s_foldAll;
@@ -72,7 +71,7 @@ namespace ImGui
 
 	bool CollapsingHeaderIcon(const char* label, int flags, float a_rightReserve, bool a_addRowSpacing)
 	{
-		// A row like the labelled widgets, spaced as they are, so a column of headers lines up with one of checkboxes beside it
+		// Spaced like a labelled row, so headers line up with checkboxes beside them
 		if (a_addRowSpacing)
 			AddRowSpacing();
 		ImGuiWindow* window = GetCurrentWindow();
@@ -102,7 +101,7 @@ namespace ImGui
 		if (!ItemAdd(bb, id))
 			return is_open && !is_leaf;
 
-		// X opens the focused header's menu during controller navigation.
+		// X opens the focused header's menu on gamepad
 		const bool padMenu = !is_leaf && IsItemFocused() && !(GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) &&
 		                     (GImGui->IO.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) &&
 		                     !IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) && IsKeyPressed(ImGuiKey_GamepadFaceLeft, false);
@@ -117,10 +116,8 @@ namespace ImGui
 		if (!is_leaf)
 			FoldAllMenu(window, id, padMenu || (h && IsMouseClicked(ImGuiMouseButton_Right)));
 
-		// Check selection flag
 		bool is_selected = (flags & ImGuiTreeNodeFlags_Selected) != 0;
 
-		// Draw Background
 		if (h || is_open || is_selected) {
 			ImU32 bgColor;
 			if (is_selected) {
@@ -131,7 +128,6 @@ namespace ImGui
 				bgColor = GetColorU32(ImGuiCol_HeaderHovered);
 			}
 
-			// Only draw bg if active/hovered/selected
 			if (h || is_selected || (is_open && !is_leaf)) {
 				AddThemedRectFilled(window->DrawList, bb, bgColor, GetFrameRounding());
 			}
@@ -141,21 +137,20 @@ namespace ImGui
 			}
 		}
 
-		// Push the icon inwards to give it breathing room from the edge
+		// Push the icon in from the edge
 		float padX = std::max(GImGui->Style.FramePadding.x, 10.0f * scale);
 
 		float baseArrowSize = 30.0f;
 
-		// Scale icon for the layout footprint
 		float maxIconDim = baseArrowSize * scale;
 		float textOff    = padX + maxIconDim + (8.0f * scale) + GImGui->Style.ItemInnerSpacing.x;
 
-		// Pass the unscaled base icon (only if not a leaf)
+		// The unscaled base size (only if not a leaf)
 		if (!is_leaf) {
 			DrawTreeIcon(window->DrawList, { bb.Min.x + padX, bb.Min.y }, frameHeight, is_open, h, baseArrowSize);
 		}
 
-		// Vertically centre text, cut short with "..." to clear the right end and any room kept there, the whole of it in a tooltip
+		// Centre the text vertically. If it doesn't fit, cut it off with "..." and show it in a tooltip
 		const char*       labelEnd = FindRenderedTextEnd(label);
 		const float       textMaxW = bb.Max.x - (bb.Min.x + textOff) - padX - a_rightReserve;
 		bool              cut      = false;
@@ -200,7 +195,6 @@ namespace ImGui
 
 		float baseArrowSize = 20.0f;
 
-		// Scale icon for the layout footprint
 		float maxIconDim = baseArrowSize * scale;
 		float textOff    = padX + maxIconDim + (8.0f * scale) + GImGui->Style.ItemInnerSpacing.x;
 
@@ -224,15 +218,14 @@ namespace ImGui
 			AddThemedRectFilled(window->DrawList, bb, bgColor, GetFrameRounding());
 		}
 
-		// Pass the unscaled base icon (only if not a leaf)
+		// The unscaled base size (only if not a leaf)
 		if (!is_leaf) {
 			DrawTreeIcon(window->DrawList, { pos.x + padX, pos.y }, frameHeight, is_open, h, baseArrowSize);
 		} else if (flags & ImGuiTreeNodeFlags_Bullet) {
-			// Optional: draw a small bullet point for leaves if requested
+			// Small bullet point for leaves, if requested
 			window->DrawList->AddCircleFilled({ pos.x + padX + (maxIconDim * 0.5f), pos.y + (frameHeight * 0.5f) }, 3.0f * scale, GetColorU32(ImGuiCol_Text));
 		}
 
-		// Align text
 		float textY = bb.Min.y + (frameHeight - CalcTextSize(label).y) * 0.5f;
 
 		RenderText({ pos.x + textOff, textY }, label);

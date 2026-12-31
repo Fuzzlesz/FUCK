@@ -25,13 +25,13 @@ namespace Hooks
 				on      = a_on;
 			}
 		};
-		// The keyboard has its own, as a window can let it through while it holds the rest
+		// Separate, as windows can let the keyboard through while blocking the rest
 		static inline Block s_keyboard;
 		static inline Block s_rest;
-		// Tracks keys swallowed while blocking, held until physically released
+		// Keys swallowed while blocking, until they're physically released
 		static inline Set<uint32_t> s_blockedKeys;
 
-		// The camera's gamepad modifier (RB) released this soon is a tap, too quick to have moved the camera
+		// RB is the camera's gamepad modifier. Released sooner than this, it was just a tap
 		static constexpr float kModifierTapSecs = 0.25f;
 
 		static bool IsModifier(RE::ButtonEvent* a_btn)
@@ -50,7 +50,7 @@ namespace Hooks
 			if (cmd == userEvents->screenshot || cmd == userEvents->console)
 				return true;
 
-			// Game menu passthrough — only relevant when a kCloseOnGameMenu window is open
+			// Game menu passthrough. Only relevant when a kCloseOnGameMenu window is open
 			if (a_allowGameMenus) {
 				return cmd == userEvents->tweenMenu  || cmd == userEvents->journal        ||
 				       cmd == userEvents->map        || cmd == userEvents->quickMap       ||
@@ -73,7 +73,7 @@ namespace Hooks
 				if (s_blockedKeys.contains(hash)) {
 					s_blockedKeys.erase(hash);
 
-					// A tap of the camera's modifier reaches the game as a press, so a menu's bumper still works
+					// Send a tap of RB on to the game, so a menu's bumper still works
 					if (!a_block.on && IsModifier(a_btn) && rd.heldDownSecs < kModifierTapSecs && MANAGER(Camera)->PassesModifierTaps()) {
 						rd.value        = 1.0f;
 						rd.heldDownSecs = 0.0f;
@@ -93,7 +93,6 @@ namespace Hooks
 					// Game already saw this key go down, send a release so it doesn't get stuck
 					rd.value = 0.0f;
 				} else {
-					// Zero-out the event
 					rd.value        = 0.0f;
 					rd.heldDownSecs = 0.0f;
 				}
@@ -113,7 +112,6 @@ namespace Hooks
 
 		static void NeutraliseEvent(RE::InputEvent* a_event)
 		{
-			// Zero-out the event
 			if (auto idEvent = a_event->AsIDEvent()) {
 				if (auto thumb = idEvent->AsThumbstickEvent()) {
 					thumb->xValue = 0.0f;
@@ -129,7 +127,7 @@ namespace Hooks
 
 		static void thunk(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent* const* a_events)
 		{
-			// Up to the dispatch, which the game's own handlers run in
+			// Only lock up to the dispatch, as the game's own handlers run in that
 			{
 				std::scoped_lock lock(ImGui::Renderer::frameLock);
 
@@ -138,13 +136,12 @@ namespace Hooks
 
 				auto* manager = FUCKMan::GetSingleton();
 
-				// Do not interfere while the console has the input, rather than a FUCK menu opened over it
+				// Don't interfere while the console has the input
 				const bool consoleOpen = Input::Manager::ConsoleHasInput();
 
 				// Process menu input (may change the open/blocked state mid-frame)
 				const bool consumed = manager->ProcessAsyncInput(a_events);
 
-				// State after processing
 				s_rest.Set(!consoleOpen && (manager->IsInputBlocked() || consumed));
 				s_keyboard.Set(!consoleOpen && (manager->IsKeyboardBlocked() || consumed));
 
@@ -162,8 +159,7 @@ namespace Hooks
 				}
 			}
 
-			// Dispatch the filtered/zeroed events. Not unpaused for it: a paused game's menu has already released the player's keys, and
-			// unpausing here (on the input thread) let the player's controls run mid-menu, which the game never does
+			// Dispatch the filtered events. Don't unpause the game for this, as it lets the player's controls run mid-menu
 			func(a_dispatcher, a_events);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
@@ -171,7 +167,7 @@ namespace Hooks
 
 	void Install()
 	{
-		// Same address-library ID as SE, but VR's call site sits at 0x81
+		// Same address-library ID as SE, but VR's call site is at 0x81
 		REL::Relocation<std::uintptr_t> inputUnk(RELOCATION_ID(67315, 68617), REL::Relocate(0x7B, 0x7B, 0x81));
 		stl::write_thunk_call<ProcessInputQueue>(inputUnk.address());
 

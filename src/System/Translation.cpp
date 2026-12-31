@@ -16,12 +16,12 @@ namespace Translation
 		if (a_name.empty())
 			return;
 
-		// Construct path: Data\Interface\Translations\{NAME}_{LANG}.txt
+		// Data\Interface\Translations\{NAME}_{LANG}.txt
 		std::string lang = GetGameLanguage();
 		fs::path    path{ std::format(R"(Data\Interface\Translations\{}_{}.txt)", a_name, lang) };
 
 		if (!ParseFile(path)) {
-			// Fallback to ENGLISH if specific language fails
+			// Fall back to English
 			fs::path fallback{ std::format(R"(Data\Interface\Translations\{}_ENGLISH.txt)", a_name) };
 			if (fs::exists(fallback)) {
 				logger::info("Failed to load translation file in {}, loading default ENGLISH file...", path.string());
@@ -38,7 +38,6 @@ namespace Translation
 			return false;
 		}
 
-		// Read file as binary
 		std::ifstream file(a_path, std::ios::binary | std::ios::ate);
 		if (!file.good()) {
 			return false;
@@ -77,7 +76,7 @@ namespace Translation
 		std::string utf8Content(utf8Length, '\0');
 		::WideCharToMultiByte(CP_UTF8, 0, wData, wLength, &utf8Content[0], utf8Length, nullptr, nullptr);
 
-		// Parse Line by Line. Read into a list first, so the map is only locked for the quick part
+		// Parse line by line, into a list first so the map isn't locked for long
 		std::vector<std::pair<std::string, std::string>> entries;
 		std::stringstream                                ss(utf8Content);
 		std::string                                      line;
@@ -103,7 +102,7 @@ namespace Translation
 			std::getline(ls >> std::ws, value);
 
 			if (!key.empty() && !value.empty()) {
-				// A written \n is a line break, as the files keep each entry to one line
+				// Turn a written \n into a line break
 				for (std::size_t at = value.find("\\n"); at != std::string::npos; at = value.find("\\n", at + 1))
 					value.replace(at, 2, "\n");
 				entries.emplace_back(std::move(key), std::move(value));
@@ -114,7 +113,7 @@ namespace Translation
 		{
 			std::unique_lock lock(_lock);
 			for (auto& [key, value] : entries) {
-				// Existing keys are left as they are, so a string already handed out never changes underneath anyone
+				// Keep existing keys, as their strings may already be in use
 				if (_translationMap.emplace(std::move(key), std::move(value)).second)
 					count++;
 			}

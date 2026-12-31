@@ -2,12 +2,11 @@
 
 namespace Input::Keymap
 {
-	// The gamepad, mouse and icon codes are the API's own, FUCK::Keys, so plugins and FUCK can't drift apart
+	// Use the API's own gamepad, mouse, and icon codes, so they always match
 	using namespace FUCK::Keys;
 
-	// VR wands get their own range: their raw ids (1-36) would otherwise alias
-	// keyboard scan codes in the unified key space (a held trigger, id 33, looked
-	// like a held "F" key). Above kMaxMacros and the custom thumbstick slots.
+	// VR wands get their own range, as their raw IDs (1-36) overlap keyboard scan codes (a held trigger, 33, looked like "F"). Above
+	// kMaxMacros and the custom thumbstick slots
 	inline constexpr std::uint32_t kVRBase = 512;
 
 	static constexpr std::uint32_t kKB_Q = static_cast<std::uint32_t>(KEY::kQ);
@@ -281,7 +280,7 @@ namespace Input::Keymap
 		}
 	}
 
-	// faking this with keyboard inputs, since ImGUI doesn't support DirectInput
+	// Faked with keyboard inputs, since ImGui doesn't support DirectInput
 	inline std::pair<ImGuiKey, bool> ToImGuiKey(GAMEPAD_ORBIS a_key)
 	{
 		switch (a_key) {
@@ -342,7 +341,7 @@ namespace Input::Keymap
 			return SKSE::InputMap::GamepadMaskToKeycode(a_key) + kGPBase;
 		if (a_device >= RE::INPUT_DEVICE::kVivePrimary && a_device < RE::INPUT_DEVICE::kVRVirtualKeyboard)
 			return a_key + kVRBase;
-		// keyboard and the VR virtual keyboard both carry keyboard scan codes
+		// Keyboards and the VR virtual keyboard both use keyboard scan codes
 		return a_key;
 	}
 }

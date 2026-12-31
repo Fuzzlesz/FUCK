@@ -19,7 +19,7 @@
 
 namespace
 {
-	// Case-insensitive search, for the table's filter. a_lowerNeedle is already lower case
+	// Case-insensitive search for the table's filter. a_lowerNeedle must already be lower case
 	bool ContainsNoCase(std::string_view a_text, std::string_view a_lowerNeedle)
 	{
 		if (a_lowerNeedle.empty())
@@ -34,20 +34,19 @@ namespace
 	struct TableRow
 	{
 		FUCK::ITool* tool = nullptr;  // null for a group
-		std::string  path;            // a group's own path, or the group a tool is in
-		std::string  key;             // names the row: the tool's override key, or "##grp|" + the group's path
+		std::string  path;            // a group's own path, or the one its tool is in
+		std::string  key;             // the tool's override key, or "##grp|" + the group's path
 		std::string  name;            // the tool's own name, or the group's last level
 		std::string  plugin;
 		int          depth     = 0;
 		bool         collapsed = false;
 	};
 
-	// Everything the table keeps between frames. The rows are rebuilt only when the layout, the filter, or
-	// which groups are collapsed changes, and only the rows on screen are drawn
+	// Everything the table keeps between frames. Rows are only rebuilt when the layout, filter, or collapsed groups change
 	struct TableState
 	{
 		std::vector<TableRow>           rows;
-		std::vector<std::string>        groupPaths;  // every group in display order, for "Move to Group"
+		std::vector<std::string>        groupPaths;  // in display order, for "Move to Group"
 		std::unordered_set<std::string> collapsed;   // for this session
 		char                            filter[128]  = "";
 		std::string                     builtFilter;
@@ -64,11 +63,10 @@ namespace
 		int         editWait     = 0;  // frames left for the box to take focus
 		char        editBuf[128] = "";
 
-		// The row being dragged, kept drawn while it's scrolled out of view so the drag carries on
+		// The dragged row is still drawn while it's scrolled out of view, so the drag isn't lost
 		std::string dragRowKey;
 		int         dragRow = -1;
 
-		// The right-click menu
 		FUCK::ITool* menuTool = nullptr;
 		std::string  menuGroup;
 		bool         menuRequested = false;
@@ -203,7 +201,7 @@ void SettingsTool::Draw()
 				}
 			}
 
-			// Uses the game's font in place of the typeface, so FUCK matches the user's UI mod or language. The typeface list is greyed out while it's on
+			// Swaps the typeface for the game's font, to match the user's UI mod or language. The typeface list is greyed out while it's on
 			auto* iconFonts = MANAGER(IconFont);
 			bool  gameFont  = iconFonts->GetGameFont();
 			if (FUCK::Checkbox("$FUCK_Styles_GameFont"_T, &gameFont, true, true)) {
@@ -284,7 +282,7 @@ void SettingsTool::Draw()
 
 			const auto& layout = manager->GetToolLayout();
 
-			// --- Rebuild the rows, only when something they show has changed ---
+			// --- Rebuild the rows, only when something changes ---
 			if (T.dirty || layout.version != T.builtVersion || T.builtFilter != T.filter) {
 				T.dirty        = false;
 				T.builtVersion = layout.version;
@@ -312,8 +310,8 @@ void SettingsTool::Draw()
 					return ContainsNoCase(path, needle) || ContainsNoCase(manager->GetGroupDisplayName(path), needle);
 				};
 
-				// Adds a level's groups and tools, in the layout's order. While filtering, a group shows when it or anything
-				// in it matches, and a group that matches shows everything in it. Returns whether anything was added
+				// Adds a level's groups and tools in order. While filtering, a matching group shows everything in it, and other groups only show
+				// matches. Returns whether anything was added
 				std::function<bool(const std::string&, int, bool)> addLevel = [&](const std::string& path, int depth, bool showAll) -> bool {
 					auto it = layout.tree.find(path);
 					if (it == layout.tree.end())
@@ -378,14 +376,14 @@ void SettingsTool::Draw()
 					}
 				}
 
-				// Rows move about on a rebuild, so find the edited and dragged ones again
+				// Rows move on a rebuild, so find the edited and dragged ones again
 				T.editRow = T.FindRow(T.editRowKey);
 				if (T.editRow < 0)
 					T.CancelEdit();
 				T.dragRow = T.FindRow(T.dragRowKey);
 			}
 
-			// The drag has ended, one way or another
+			// The drag's ended
 			const ImGuiPayload* activePayload = ImGui::GetDragDropPayload();
 			const bool          rowDragging   = activePayload && (activePayload->IsDataType("TOOL_ORDER") || activePayload->IsDataType("GROUP_ORDER"));
 			if (!rowDragging) {
@@ -417,7 +415,7 @@ void SettingsTool::Draw()
 						v.customName = "";
 						v.sortOrder  = 0;
 					}
-					// Moved groups go back to where their plugins put them, and their favourites go with them
+					// Put moved groups back where their plugins had them, and move their favourites along
 					for (const auto& [from, to] : manager->_groupMoves) {
 						std::vector<std::string> favourites;
 						for (const auto& [k, v] : manager->_groupOverrides) {
@@ -446,8 +444,7 @@ void SettingsTool::Draw()
 				const char*       expand   = "$FUCK_Sidebar_ExpandAll"_T;
 				const char*       collapse = "$FUCK_Sidebar_CollapseAll"_T;
 
-				// Sized like the buttons beside it, which pad their text by 7px a side and take at least a frame's height,
-				// so the box and the buttons share a top and a bottom
+				// Sized to match the buttons beside it
 				const float widgetScale = ImGui::GetDynamicWidgetScale();
 				const float buttonPadX  = 8.0f * widgetScale;
 				const float buttonH     = std::max(ImGui::GetFrameHeight(), ImGui::GetFontSize() + 14.0f * widgetScale);
@@ -495,7 +492,7 @@ void SettingsTool::Draw()
 
 			FUCK::PushID(s_tableResetCounter);
 
-			// Scrolls inside itself with the header frozen at the top, so only the rows on screen are drawn
+			// Scrolls with the header frozen at the top, so only the rows on screen are drawn
 			const auto tableFlags = static_cast<FUCK::TableFlags>(
 				static_cast<int>(FUCK::TableFlags::kBorders | FUCK::TableFlags::kRowBg | FUCK::TableFlags::kResizable | FUCK::TableFlags::kSizingStretchProp | FUCK::TableFlags::kNoSavedSettings) |
 				ImGuiTableFlags_ScrollY);
@@ -559,7 +556,7 @@ void SettingsTool::Draw()
 				DrawCenterHeader("$FUCK_Sidebar_TableGroup"_T);
 				FUCK::SetTooltip("$FUCK_Sidebar_TableGroupTT"_T);
 
-				// Where the frozen header ends, so nothing drawn for the rows spills over it
+				// Where the frozen header ends, so rows don't draw over it
 				const float headerBottom = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.y;
 
 				// Header: Hand Icon (Col 6)
@@ -587,7 +584,7 @@ void SettingsTool::Draw()
 				const ImRect bodyRect(ImVec2(tableWindow->InnerClipRect.Min.x, std::max(headerBottom, tableWindow->InnerClipRect.Min.y)), tableWindow->InnerClipRect.Max);
 				const float  rightEdge = tableWindow->InnerClipRect.Max.x;
 
-				// --- Scroll while dragging near the top or bottom of the list ---
+				// --- Scroll while dragging near the top or bottom ---
 				if (rowDragging) {
 					const ImGuiIO& io    = ImGui::GetIO();
 					const ImVec2   mouse = io.MousePos;
@@ -607,7 +604,7 @@ void SettingsTool::Draw()
 
 				// --- Row Helpers ---
 
-				// Moves a group into another, and keeps the groups it carries collapsed if they were
+				// Moves a group into another, keeping any collapsed groups collapsed
 				auto MoveGroupKeepingState = [&](const std::string& a_src, const std::string& a_parent, std::size_t a_index) {
 					const std::string parent  = Sidebar::NormaliseGroupPath(a_parent);
 					const std::string newPath = parent.empty() ? Sidebar::GetGroupLeaf(a_src) : parent + std::string(Sidebar::kGroupSeparator) + Sidebar::GetGroupLeaf(a_src);
@@ -637,7 +634,7 @@ void SettingsTool::Draw()
 					return it != manager->_groupOverrides.end() ? &it->second : nullptr;
 				};
 
-				// Draws the tree connector for a row a_depth levels in, and moves the cursor past the indent
+				// Draws the tree lines for a row, and moves the cursor past the indent
 				auto DrawIndent = [&](int a_depth) {
 					if (a_depth <= 0)
 						return;
@@ -662,7 +659,7 @@ void SettingsTool::Draw()
 					ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), gripPos, gripCol, ICON_FA_GRIP_LINES);
 				};
 
-				// Makes the last item a drag source for its row, so a row can be dragged from any of its cells
+				// Makes the last item a drag source, so a row can be dragged from any cell
 				auto RowDragSource = [&](int a_row) {
 					if (!ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID))
 						return;
@@ -680,8 +677,8 @@ void SettingsTool::Draw()
 					ImGui::EndDragDropSource();
 				};
 
-				// A cell showing a_text that turns into a text box when clicked. Enter or clicking away keeps the edit,
-				// Escape drops it. Returns true when an edit was kept, with the text in T.editBuf
+				// Turns into a text box when clicked. Enter or clicking away saves, Escape cancels.
+				// Returns true when saved, with the text in T.editBuf
 				auto EditableCell = [&](int a_row, const char* a_field, const std::string& a_text, bool a_dim, const char* a_tooltip) -> bool {
 					const TableRow&   row     = T.rows[a_row];
 					const std::string editKey = row.key + "|" + a_field;
@@ -704,7 +701,7 @@ void SettingsTool::Draw()
 						} else if (T.editWait > 0) {
 							--T.editWait;
 						} else {
-							T.CancelEdit();  // never took focus, or lost it some other way
+							T.CancelEdit();  // lost focus some other way, or never had it
 						}
 					} else {
 						const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -775,13 +772,12 @@ void SettingsTool::Draw()
 					ImVec2     rowMin     = ImGui::GetItemRectMin();
 					ImVec2     rowMax     = ImGui::GetItemRectMax();
 					rowMax.x              = rightEdge;
-					// Tested against the whole row, not the cell's clip rect, which is only the current column's.
-					// Kept below the frozen header, so a row scrolled under it can't be hovered
+					// Test against the whole row, as the clip rect is only the current column. Leaves out rows under the frozen header
 					const ImVec2 mousePos   = ImGui::GetIO().MousePos;
 					const bool   rowHovered = ImGui::IsMouseHoveringRect(rowMin, rowMax, false) && bodyRect.Contains(mousePos) &&
 					                        ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
-					// Copied out, as a change below can add to the overrides and move what a pointer would point at
+					// Copied, as changes below can move the override in memory
 					const auto*       toolOver       = row.tool ? findToolOver(row.key) : nullptr;
 					const bool        isHidden       = toolOver && toolOver->isHidden;
 					const std::string customName     = toolOver ? toolOver->customName : std::string();
@@ -815,7 +811,7 @@ void SettingsTool::Draw()
 						ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), scaledFontSize, textPos, iconCol, icon);
 					}
 
-					// Col 1: Favourite star, for tools and groups alike
+					// Col 1: Favourite Star
 					FUCK::TableNextColumn();
 					{
 						const float cellW = FUCK::GetColumnWidth();
@@ -840,7 +836,7 @@ void SettingsTool::Draw()
 							ImVec2(cellPos.x + (cellW - starSize.x) * 0.5f, cellPos.y + (rowH - starSize.y) * 0.5f), starCol, ICON_FA_STAR);
 					}
 
-					// Col 2: Original Name, or the group's name with its collapse arrow
+					// Col 2: Original Name, with the collapse arrow for groups
 					FUCK::TableNextColumn();
 					if (row.tool) {
 						FUCK::AlignTextToFramePadding();
@@ -871,8 +867,7 @@ void SettingsTool::Draw()
 						auto  iconArrow = IconFont::Manager::GetSingleton()->GetStepperRight();
 						if (iconArrow) {
 							float  aspect  = iconArrow->imageSize.y > 0.0f ? (iconArrow->imageSize.x / iconArrow->imageSize.y) : 1.0f;
-							// Sized for the way it points, as the texture turns to point down. Centred in the wider of the two,
-							// so the arrow and the name stay put when the group opens or closes
+							// Centred in the wider of its two sizes, so the arrow and name don't shift when the group opens or closes
 							auto   ap      = ImGui::CalcArrowIconParams(aspect, !row.collapsed, rowH, 20.0f * tableScale, 1.0f);
 							float  slotW   = std::max(ap.drawSize.x, ap.drawSize.y);
 							ImVec2 drawPos = { p.x + (slotW - ap.drawSize.x) * 0.5f, p.y + ap.offsetY };
@@ -893,7 +888,7 @@ void SettingsTool::Draw()
 						FUCK::TextDisabled("%s", row.plugin.c_str());
 					}
 
-					// Col 4: Custom Name, keyed by the tool, or by the group's full path
+					// Col 4: Custom Name
 					FUCK::TableNextColumn();
 					if (row.tool) {
 						if (EditableCell(i, "name", customName, false, nullptr) && customName != T.editBuf) {
@@ -909,18 +904,17 @@ void SettingsTool::Draw()
 						}
 					}
 
-					// Col 5: The tool's group as a path such as "Camera::Presets", dimmed while it's the one it came with.
-					// For a nested group, the group it sits in
+					// Col 5: Group, e.g. "Camera::Presets", dimmed while it's the default. For a nested group, its parent
 					FUCK::TableNextColumn();
 					if (row.tool) {
 						if (EditableCell(i, "group", row.path, !hasCustomGroup, "$FUCK_Sidebar_TableGroupTT"_T)) {
-							// Moved to the end of the group it's typed into. MoveTool keeps everything else where it is
+							// Moves to the end of the group that was typed in
 							const std::string typed = Sidebar::NormaliseGroupPath(T.editBuf);
 							if (typed != row.path)
 								manager->MoveTool(row.tool, typed, SIZE_MAX);
 						}
 					} else {
-						// The group it sits in. Typing another moves the group, and everything in it, there
+						// Typing another group moves this one there, with everything in it
 						const std::string parent = Sidebar::GetGroupParent(row.path);
 						if (EditableCell(i, "group", parent, true, "$FUCK_Sidebar_TableParentTT"_T)) {
 							const std::string typed = Sidebar::NormaliseGroupPath(T.editBuf);
@@ -934,19 +928,19 @@ void SettingsTool::Draw()
 					DrawGrip(rowHovered);
 
 					// --- Drop target: the whole row ---
-					// The target's hover test uses the clip rect, so it's set to the list's body for the whole row
+					// Drop targets use the clip rect for hovering, so set it to the whole list
 					ImGui::PushClipRect(bodyRect.Min, bodyRect.Max, false);
 					if (rowDragging && ImGui::BeginDragDropTargetCustom(ImRect(rowMin, rowMax), ImGui::GetID("##Drop"))) {
 						const ImGuiPayload* peek = ImGui::GetDragDropPayload();
 
-						// Where in the row the mouse is, from 0 at the top to 1 at the bottom
+						// Where the mouse is in the row, 0 at the top to 1 at the bottom
 						const float along = std::clamp((ImGui::GetIO().MousePos.y - rowMin.y) / std::max(1.0f, rowMax.y - rowMin.y), 0.0f, 1.0f);
 
 						// The level this row sits at: a tool's group, or a group's parent
 						const std::string    level = row.tool ? row.path : Sidebar::GetGroupParent(row.path);
 						const Sidebar::Entry target{ row.tool, row.tool ? std::string() : row.path };
 
-						// Where an entry dropped before or after this row lands among that level's groups and tools
+						// The index for an entry dropped before or after this row
 						auto IndexAtRow = [&](const Sidebar::Entry& a_moving, bool a_after) {
 							std::vector<Sidebar::Entry> list;
 							if (auto it = layout.tree.find(level); it != layout.tree.end())
@@ -956,8 +950,8 @@ void SettingsTool::Draw()
 							return static_cast<std::size_t>(at - list.begin()) + (a_after && at != list.end() ? 1 : 0);
 						};
 
-						// Before or after a tool by its halves. A group's top quarter is before it, and the bottom quarter after it
-						// while it's closed, as after an open group means after everything in it
+						// Tools split in half for before and after. Groups use the top and bottom quarters, with the middle for dropping into them. After an
+						// open group isn't allowed, as that'd be after everything in it
 						bool before = false;
 						bool after  = false;
 						if (row.tool) {
@@ -985,7 +979,7 @@ void SettingsTool::Draw()
 								}
 							}
 						} else if (peek && peek->IsDataType("GROUP_ORDER")) {
-							// Groups go before or after a row, at that row's level, or into a group. Never into themselves
+							// Groups can go before or after a row, or into another group. Never into themselves
 							const std::string    src = static_cast<const char*>(peek->Data);
 							const Sidebar::Entry moving{ nullptr, src };
 
@@ -1025,9 +1019,9 @@ void SettingsTool::Draw()
 					FUCK::PopID();
 				};
 
-				// --- Rows, only those on screen, plus any being dragged or edited so they carry on off screen ---
+				// --- Rows, only those on screen, plus any being dragged or edited ---
 				ImGuiListClipper clipper;
-				clipper.Begin(static_cast<int>(T.rows.size()));  // measures the row height from the first row
+				clipper.Begin(static_cast<int>(T.rows.size()));  // uses the first row's height
 				if (T.dragRow >= 0 && T.dragRow < static_cast<int>(T.rows.size()))
 					clipper.IncludeItemByIndex(T.dragRow);
 				if (T.editRow >= 0 && T.editRow < static_cast<int>(T.rows.size()))
@@ -1111,7 +1105,7 @@ void SettingsTool::Draw()
 						if (ImGui::MenuItem("$FUCK_Sidebar_MoveBottom"_T))
 							manager->MoveGroup(path, SIZE_MAX);
 
-						// Places it can go: not itself or anything in it, and not so deep it would pass the depth limit
+						// Only show groups it can go in, so not itself, its own subgroups, or anything too deep
 						ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(FLT_MAX, 420.0f * tableScale));
 						if (ImGui::BeginMenu("$FUCK_Sidebar_MoveToGroup"_T)) {
 							const std::string current = Sidebar::GetGroupParent(path);
@@ -1290,10 +1284,10 @@ void SettingsTool::Draw()
 						if (string::icontains(filename, "SSEDisplayTweaks"))
 							continue;
 
-						// Add separated to the list so we can sort properly by parent
+						// Keep the folder separate, so we can sort by it
 						iniList.push_back({ parentDir, filename });
 					}
-					// Sort specifically by parentDir (plugin) first, then filename
+					// Sort by plugin folder first, then filename
 					std::sort(iniList.begin(), iniList.end(),
 						[](const auto& a, const auto& b) {
 							int cmp = _stricmp(a.first.c_str(), b.first.c_str());

@@ -14,13 +14,13 @@ public:
 	std::set<std::string> trackedINIs;
 	std::mutex            trackingMutex;
 
-	// Centralised instance for the framework's own settings
+	// FUCK's own settings
 	static inline const FUCK::PluginSettings Core{ "FUCK" };
 
 	void Load(FileType type, INIFunc a_func) const;
 	void Save(FileType type, INIFunc a_func) const;
 
-	// Dynamically build FUCK's own resource directories using the API
+	// FUCK's own paths
 	std::string GetStylesPath() const       { return Core.GetConfigDirectory() + "styles"; }
 	std::string GetUserFontsPath() const    { return Core.GetConfigDirectory() + "fonts"; }
 	std::string GetDefaultStylePath() const { return Core.GetConfigDirectory() + "defaultstyle.ini"; }
