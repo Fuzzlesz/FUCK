@@ -1104,8 +1104,14 @@ namespace ImGui
 		const ImVec2 max(min.x + a_desc.side, min.y + height);
 		const ImRect picture(min, ImVec2(max.x, min.y + pictureH));
 
+		// Half the gap to the next card counts as this one's, so a tooltip doesn't close and reopen between them
+		const ImVec2 padding         = GetStyle().TouchExtraPadding;
+		GetStyle().TouchExtraPadding = GetStyle().ItemSpacing * 0.5f;
+
 		// Reachable by the keys and the pad, which an invisible button isn't unless asked
-		a_out.clicked    = InvisibleButton(a_desc.id, ImVec2(a_desc.side, height), ImGuiButtonFlags_EnableNav);
+		a_out.clicked                = InvisibleButton(a_desc.id, ImVec2(a_desc.side, height), ImGuiButtonFlags_EnableNav);
+		GetStyle().TouchExtraPadding = padding;
+
 		a_out.hovered    = IsItemHovered();
 		const bool focus = IsItemFocused();
 		a_out.pictureMin = picture.Min;
