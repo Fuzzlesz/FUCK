@@ -24,9 +24,12 @@ namespace Camera
 		FUCK::CameraSessionFlags flags = FUCK::CameraSessionFlags::kNone;
 		RE::ActorHandle          subject;
 		bool                     hasSubject = false;
-		RE::ActorHandle          alsoFramed;  // framed beside the subject
+		RE::ActorHandle          startSubject;            // who the session began with
+		bool                     startNoTurning = false;  // whether kNoTurning was on then, including from kContinueView
+		bool                     ownNoTurning   = false;  // whether the client set kNoTurning itself
+		RE::ActorHandle          alsoFramed;              // framed beside the subject
 		bool                     partSideView = false;
-		std::string              framedPart;  // SetPartFraming(): the node that's framed, or empty for the whole body
+		std::string              framedPart;              // SetPartFraming(): the node that's framed, or empty for the whole body
 		float                    partSize = 0.0f;
 		// Where the part was last found, relative to the subject. Used while a held item's 3D is swapped, so framing doesn't jump to the body
 		std::optional<RE::NiPoint3> partHeldOffset;
@@ -190,7 +193,8 @@ namespace Camera
 		void OnThirdPersonUpdate(RE::ThirdPersonState* a_state);
 		void OnCameraUpdating();
 		void OnCameraUpdated();
-		void OnSubjectAnimated(RE::Actor* a_actor);  // after the player's animation update, so the pose is set before the scene updates
+		void OnActorAnimated(const RE::Actor* a_actor);  // after anyone's animation update
+		void OnSubjectAnimated(RE::Actor* a_actor);      // after the player's animation update, so the pose is set before the scene updates
 		void MatchMovementToView(RE::ThirdPersonState* a_state);
 		void TurnPlayerToView(float a_interval);
 		void RestoreMovement(Session& a_session);
@@ -268,6 +272,7 @@ namespace Camera
 		void         RunControls(float a_interval);
 		void         LandIfInstant();                       // kInstantMoves
 		void         UpdateEffects(float a_interval);
+		void         UpdateAnimation(float a_interval);
 		void         UpdateObstructions(float a_interval);  // kHideObstructions
 		void         HoldHead();                            // kHoldHeadStill
 		void         ReleaseHead(Session& a_session);
@@ -321,6 +326,10 @@ namespace Camera
 		bool  _isUpdating     = false;         // inside the client's OnCameraUpdate(), the only time MoveCamera() works
 		float _updateInterval = 0.0f;
 		float _step           = 1.0f / 60.0f;  // averaged frame time, in seconds (EvenStep)
+
+		// For kRunAnimation: last frame's subject, and whether they've been animated since
+		std::atomic<const RE::Actor*> _animatedSubject{ nullptr };
+		std::atomic<bool>             _subjectAnimated{ false };
 
 		// The client's last control state, for the input hook to read between frames
 		bool _inputAllowed = true;

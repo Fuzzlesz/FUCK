@@ -4,6 +4,7 @@
 #include "Camera/Effects.h"
 #include "FUCK-Man.h"
 #include "ImGui/Widgets.h"
+#include "System/Freeze.h"
 #include "System/Input.h"
 #include "System/InputMap.h"
 #include "System/Obstructions.h"
@@ -88,7 +89,20 @@ namespace
 		static void thunk(RE::PlayerCharacter* a_this, float a_delta)
 		{
 			func(a_this, a_delta);
+			MANAGER(Camera)->OnActorAnimated(a_this);
 			MANAGER(Camera)->OnSubjectAnimated(a_this);
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+		static inline constexpr std::size_t            idx{ 0x7D };
+	};
+
+	// Everyone else's, only to tell if the subject's been animated already (kRunAnimation)
+	struct CharacterUpdateAnimation
+	{
+		static void thunk(RE::Character* a_this, float a_delta)
+		{
+			func(a_this, a_delta);
+			MANAGER(Camera)->OnActorAnimated(a_this);
 		}
 		static inline REL::Relocation<decltype(thunk)> func;
 		static inline constexpr std::size_t            idx{ 0x7D };
@@ -182,10 +196,12 @@ namespace Camera
 	void Manager::InstallHooks()
 	{
 		// VR's TESCameraState has an extra slot at 0x03, shifting these by one
+		// clang-format off
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraUpdate>(REL::Relocate(0x03, 0x03, 0x04));
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetRotation>(REL::Relocate(0x04, 0x04, 0x05));
 		stl::write_vfunc<RE::FreeCameraState, FreeCameraGetTranslation>(REL::Relocate(0x05, 0x05, 0x06));
 		stl::write_vfunc<RE::PlayerCharacter, PlayerUpdateAnimation>();
+		stl::write_vfunc<RE::Character,       CharacterUpdateAnimation>();
 
 		logger::info("Installed Camera Hooks");
 	}
@@ -194,7 +210,6 @@ namespace Camera
 	{
 		// Installed after every plugin has loaded, so it wraps other mods' hooks (e.g. SmoothCam's) and always runs last
 		const auto updateIdx = REL::Relocate<std::size_t>(0x03, 0x03, 0x04);
-		// clang-format off
 		stl::write_vfunc<RE::ThirdPersonState,  ThirdPersonUpdate<RE::ThirdPersonState>>(updateIdx);
 		stl::write_vfunc<RE::HorseCameraState,  ThirdPersonUpdate<RE::HorseCameraState>>(updateIdx);
 		stl::write_vfunc<RE::DragonCameraState, ThirdPersonUpdate<RE::DragonCameraState>>(updateIdx);
@@ -326,6 +341,8 @@ namespace Camera
 		session->pendingPose      = startView;
 		session->pendingPoseEases = startView.has_value();
 
+		session->ownNoTurning = session->flags & FUCK::CameraSessionFlags::kNoTurning;
+
 		// Take over its camera, framing, part, facing, held head, and hidden objects, so the switch isn't visible
 		if (continued) {
 			std::destroy_at(&session->core);
@@ -334,7 +351,7 @@ namespace Camera
 			// These flags carry over too
 			using F                  = FUCK::CameraSessionFlags;
 			constexpr int kShape     = static_cast<int>(F::kFrameUpperBody) | static_cast<int>(F::kFollowPose) | static_cast<int>(F::kNoTurning) |
-			                           static_cast<int>(F::kHoldHeadStill) | static_cast<int>(F::kHideObstructions);
+			                           static_cast<int>(F::kHoldHeadStill) | static_cast<int>(F::kHideObstructions) | static_cast<int>(F::kRunAnimation);
 			session->flags           = static_cast<FUCK::CameraSessionFlags>((static_cast<int>(session->flags) & ~kShape) | (static_cast<int>(continued->flags) & kShape));
 			session->alsoFramed      = continued->alsoFramed;
 			session->framedPart      = continued->framedPart;
@@ -360,6 +377,10 @@ namespace Camera
 			else
 				Obstructions::Restore(continued->client);
 		}
+
+		if (auto* const shown = ShownBy(*session))
+			session->startSubject = shown->GetHandle();
+		session->startNoTurning = session->flags & FUCK::CameraSessionFlags::kNoTurning;
 
 		if (camera && camera->currentState) {
 			session->startingState = camera->currentState->id;
@@ -1018,6 +1039,13 @@ namespace Camera
 			session.fixedSubjectPos = session.fixedSubjectPos + (after->GetPosition() - before->GetPosition());
 		}
 
+		// Don't turn anyone who's sitting, lying down, or riding. The first subject keeps the setting they started with
+		const bool seated    = after && after->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
+		const bool noTurning = after == session.startSubject.get().get() ? session.startNoTurning : session.ownNoTurning || seated;
+		constexpr int kFlag  = static_cast<int>(FUCK::CameraSessionFlags::kNoTurning);
+		session.flags        = static_cast<FUCK::CameraSessionFlags>((static_cast<int>(session.flags) & ~kFlag) | (noTurning ? kFlag : 0));
+		session.core.SetTurningEnabled(!noTurning);
+
 		session.startSubjectYaw = GetSubjectYaw();
 		HoldHead();
 		UpdateTDM();
@@ -1552,6 +1580,8 @@ namespace Camera
 		// SmoothCam refuses while another plugin has the camera, e.g. a conversation camera still letting go, so keep asking
 		UpdateSmoothCam();
 
+		// Before anything that reads or changes the pose
+		UpdateAnimation(a_interval);
 		TurnSubjectBack(a_interval);
 		HoldSubjectYaw();
 		HoldHead();
@@ -1564,6 +1594,50 @@ namespace Camera
 			UpdateEffects(a_interval);
 		}
 		UpdateTDM();
+	}
+
+	void Manager::OnActorAnimated(const RE::Actor* a_actor)
+	{
+		if (a_actor == _animatedSubject.load(std::memory_order_relaxed))
+			_subjectAnimated.store(true, std::memory_order_relaxed);
+	}
+
+	void Manager::UpdateAnimation(float a_interval)
+	{
+		const bool wanted  = _current->flags & FUCK::CameraSessionFlags::kRunAnimation;
+		const auto subject = RE::NiPointer<RE::Actor>(wanted ? GetSubject() : nullptr);
+
+		// Skip anyone the client already animates, or they'd play at double speed
+		const bool same     = _animatedSubject.exchange(subject.get()) == subject.get();
+		const bool animated = _subjectAnimated.exchange(false) && same;
+		auto*      ui       = RE::UI::GetSingleton();
+		auto*      main     = RE::Main::GetSingleton();
+		const bool stopped  = (ui && ui->GameIsPaused()) || (main && main->GetRuntimeData().freezeTime);
+		if (!subject || animated || !stopped || !ui || ui->IsMenuOpen(RE::RaceSexMenu::MENU_NAME))
+			return;
+
+		const auto* camera      = RE::PlayerCamera::GetSingleton();
+		const bool  firstPerson = camera && camera->IsInFirstPerson();
+
+		const auto animate = [&](RE::Actor* a_actor) {
+			auto* root = a_actor ? a_actor->Get3D(firstPerson && a_actor->IsPlayerRef()) : nullptr;
+			if (!root || MANAGER(Freeze)->IsFrozen(a_actor))
+				return;
+			a_actor->UpdateAnimation(a_interval);
+			RE::NiUpdateData data{};
+			root->Update(data);
+		};
+
+		// The horse first, as its rider sits on it
+		RE::NiPointer<RE::Actor> horse;
+		if (subject->IsOnMount() && subject->GetMount(horse))
+			animate(horse.get());
+		animate(subject.get());
+		if (const auto other = _current->alsoFramed.get(); other && other != subject)
+			animate(other.get());
+
+		// Clear this, as our own update sets it too
+		_subjectAnimated.store(false);
 	}
 
 	void Manager::UpdateEffects(float a_interval)
