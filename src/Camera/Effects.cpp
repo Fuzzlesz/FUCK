@@ -41,6 +41,15 @@ namespace
 		}
 	}
 
+	// An art effect whose model hasn't loaded yet
+	bool IsLoading(RE::BSTempEffect* a_effect)
+	{
+		if (a_effect->GetType() != RE::TEMP_EFFECT_TYPE::kRefModel)
+			return false;
+		const auto* const model = static_cast<RE::ModelReferenceEffect*>(a_effect);
+		return model->cloneTask && !model->artObject3D;
+	}
+
 	// Runs the temp effects' own updates, which the pause skips: a shader's membrane and particles (34913), and an art's
 	// sequences (34657). Effects about to run out are held there, for the engine to finish
 	void UpdateTempEffects(RE::Actor* a_actor, float a_dt)
@@ -61,13 +70,22 @@ namespace
 				continue;
 			}
 			auto* const effect = static_cast<RE::ReferenceEffect*>(temp.get());
-			if (effect->target != handle || effect->finished) {
+			if (effect->target != handle || (effect->finished && !IsLoading(effect))) {
 				continue;
 			}
 			if (effect->lifetime >= 0.0f && effect->age + a_dt >= effect->lifetime) {
 				continue;
 			}
+			if (!effect->finished) {
+				effect->Update(a_dt);
+				continue;
+			}
+			// One stopped while it's loading still has to load, so EndFinished() can end it next frame. It's hidden until then
+			effect->finished = false;
 			effect->Update(a_dt);
+			effect->finished = true;
+			if (auto* const art = effect->Get3D())
+				art->SetAppCulled(true);
 		}
 	}
 
@@ -88,7 +106,7 @@ namespace
 				auto* const temp   = effects[i].get();
 				auto* const effect = temp && temp->GetType() == RE::TEMP_EFFECT_TYPE::kRefModel ? static_cast<RE::ModelReferenceEffect*>(temp) : nullptr;
 				// Leave anything still loading
-				if (!effect || effect->target != handle || !effect->finished || (effect->cloneTask && !effect->artObject3D)) {
+				if (!effect || effect->target != handle || !effect->finished || IsLoading(effect)) {
 					++i;
 					continue;
 				}
