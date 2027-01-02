@@ -1430,11 +1430,13 @@ namespace Camera
 		session.posedBones    = std::move(bones);
 		session.poseWeight    = std::clamp(pose.weight, 0.0f, 1.0f);
 		session.poseBlendTime = std::max(pose.blendTime, 0.0f);
-		ApplySubjectPose(0.0f);
+		session.poseInterval  = 0.0f;
+		if (!session.poseAnimated)
+			ApplySubjectPose(0.0f);
 		return true;
 	}
 
-	void Manager::ApplySubjectPose(float a_interval)
+	void Manager::ApplySubjectPose(float a_interval, bool a_updateScene)
 	{
 		auto& session = *_current;
 		if (session.posedBones.empty())
@@ -1480,7 +1482,7 @@ namespace Camera
 		// Update each posed branch once, from the top
 		RE::NiUpdateData ctx;
 		for (auto node : nodes) {
-			if (std::ranges::find(nodes, node->parent) == nodes.end())
+			if (a_updateScene && std::ranges::find(nodes, node->parent) == nodes.end())
 				node->Update(ctx);
 		}
 
@@ -1490,6 +1492,14 @@ namespace Camera
 			session.posed = {};
 	}
 
+	void Manager::UpdateSubjectPose(float a_interval)
+	{
+		// The pose goes on with the animation. Setting it again here would reset the hair's physics and the hands' spell effects
+		_current->poseInterval += a_interval;
+		if (!std::exchange(_current->poseAnimated, false))
+			ApplySubjectPose(std::exchange(_current->poseInterval, 0.0f));
+	}
+
 	bool Manager::IsPoseEasing()
 	{
 		return _current && std::ranges::any_of(_current->posedBones, [](const Session::PosedBone& a_bone) { return a_bone.progress < 1.0f; });
@@ -1497,8 +1507,12 @@ namespace Camera
 
 	void Manager::OnSubjectAnimated(RE::Actor* a_actor)
 	{
-		if (_current && IsOffsetBase(_current->base) && !_current->posedBones.empty() && _current->posed.get().get() == a_actor)
-			ApplySubjectPose(0.0f);
+		if (!_current || !IsOffsetBase(_current->base) || GetSubject() != a_actor)
+			return;
+
+		// Only set the bones, as the scene updates after this. Updating them here too could reset the hair's physics
+		_current->poseAnimated = true;
+		ApplySubjectPose(std::exchange(_current->poseInterval, 0.0f), false);
 	}
 
 	void Manager::RestoreSubjectPose(Session& a_session)
@@ -1585,7 +1599,7 @@ namespace Camera
 		TurnSubjectBack(a_interval);
 		HoldSubjectYaw();
 		HoldHead();
-		ApplySubjectPose(a_interval);
+		UpdateSubjectPose(a_interval);
 		TurnPlayerToView(a_interval);
 		RunControls(a_interval);
 		if (IsActive(a_client)) {
@@ -1768,7 +1782,8 @@ namespace Camera
 		MatchMovementToView(a_state);
 
 		// The animation just set the bones for this frame
-		ApplySubjectPose(0.0f);
+		if (!_current->poseAnimated)
+			ApplySubjectPose(0.0f);
 	}
 
 	bool Manager::StartEaseOut(float a_seconds)

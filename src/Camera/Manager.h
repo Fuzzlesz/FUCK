@@ -117,6 +117,8 @@ namespace Camera
 		RE::ActorHandle        posed;  // whose bones they are
 		float                  poseWeight    = 1.0f;
 		float                  poseBlendTime = 0.25f;
+		float                  poseInterval  = 0.0f;   // seconds since the pose last eased
+		bool                   poseAnimated  = false;  // it's gone on with the animation since the last update
 
 		Presets              presets;
 		std::string          selectedPreset;
@@ -276,7 +278,8 @@ namespace Camera
 		void         UpdateObstructions(float a_interval);  // kHideObstructions
 		void         HoldHead();                            // kHoldHeadStill
 		void         ReleaseHead(Session& a_session);
-		void         ApplySubjectPose(float a_interval);    // runs after both the player's animation and the camera update
+		void         ApplySubjectPose(float a_interval, bool a_updateScene = true);
+		void         UpdateSubjectPose(float a_interval);   // applies it if the animation hasn't
 		void         RestoreSubjectPose(Session& a_session);
 		void         ApplyNode(float a_interval = 0.0f);
 		void         RevertNode();
