@@ -39,12 +39,17 @@ namespace Physics
 			std::uint32_t       pauses     = 0;
 			bool                freezeTime = false;
 			float               delta      = 0.0f;
+			float               realDelta  = 0.0f;
 			std::optional<bool> sheathed;
 		};
 		std::optional<Saved> g_saved;
 
 		std::uintptr_t g_innerTarget = 0;
 		bool           g_fsmpActive  = false;  // both hooks are on, with FSMP's between them
+
+		// Averaged frame time, in seconds. FSMP skips its step on frames much shorter than usual, e.g. right after a stutter. Its bones
+		// would then be drawn without physics for that frame, as updating the subject's 3D puts them back
+		float g_step = 1.0f / 60.0f;
 
 		struct Inner
 		{
@@ -60,20 +65,32 @@ namespace Physics
 
 				const bool paused = IsWanted(ui, a_main);
 				const bool shown  = camera && MANAGER(Camera)->IsSubject(RE::PlayerCharacter::GetSingleton());
+
+				// Averaged even with no session, as a menu's first frame is often a long one
+				constexpr float AVERAGE_RATE = 0.1f;
+				constexpr float MAX_STEP     = 0.1f;
+				const float     frame        = paused ? timer->realTimeDelta : timer->delta;
+				if (frame > 0.0f)
+					g_step = std::lerp(g_step, std::min(frame, MAX_STEP), AVERAGE_RATE);
+
 				if (!paused && !shown)
 					return;
 
-				g_saved = Saved{};
+				g_saved            = Saved{};
+				g_saved->delta     = timer->delta;
+				g_saved->realDelta = timer->realTimeDelta;
+				if (frame > 0.0f) {
+					// FSMP can be set to use either
+					timer->delta         = g_step;
+					timer->realTimeDelta = g_step;
+				}
 				if (paused) {
 					auto& runtime       = a_main->GetRuntimeData();
 					g_saved->unpaused   = true;
 					g_saved->pauses     = ui->numPausesGame;
 					g_saved->freezeTime = runtime.freezeTime;
-					g_saved->delta      = timer->delta;
 					ui->numPausesGame   = 0;
 					runtime.freezeTime  = false;
-					// Real frame time, not the paused game's
-					timer->delta = timer->realTimeDelta;
 				}
 
 				// FSMP limits how fast the player's skeleton turns with their weapon sheathed, so physics lagged behind a dragged
@@ -93,11 +110,13 @@ namespace Physics
 				if (!g_saved)
 					return;
 
+				if (auto timer = RE::BSTimer::GetSingleton()) {
+					timer->delta         = g_saved->delta;
+					timer->realTimeDelta = g_saved->realDelta;
+				}
 				if (g_saved->unpaused) {
 					if (auto ui = RE::UI::GetSingleton())
 						ui->numPausesGame = g_saved->pauses;
-					if (auto timer = RE::BSTimer::GetSingleton())
-						timer->delta = g_saved->delta;
 					a_main->GetRuntimeData().freezeTime = g_saved->freezeTime;
 				}
 				if (auto camera = RE::PlayerCamera::GetSingleton(); camera && g_saved->sheathed)
